@@ -1,5 +1,4 @@
 local userIdByLicense = {} -- license -> user id
-local access = {}
 players = {}
 
 AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
@@ -51,9 +50,9 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
         deferrals.update("Data hentet [UID: " .. userId .. "]")
         Wait(500)
         deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
-        access[name] = checkAccess(identifiers)
+        local access = checkAccess(identifiers)
         Wait(1200)
-        finalizeDeferrals(access[name])
+        finalizeDeferrals(access)
     else
         deferrals.update("Data ikke fundet, opretter dig i vores system..")
         userId = insertIds(identifiers)
@@ -61,9 +60,9 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
             deferrals.update("Bruger oprettet [UID: " .. userId .. "]")
             Wait(500)
             deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
-            access[name] = checkAccess(identifiers)
+            local access = checkAccess(identifiers)
             Wait(1200)
-            finalizeDeferrals(access[name])
+            finalizeDeferrals(access)
         else
             deferrals.done('Fejl: Manglende FiveM Identifier eller IP, eller brugeren kunne ikke oprettes')
         end
