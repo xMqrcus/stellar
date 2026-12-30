@@ -1,4 +1,4 @@
-local userIdByLicense = {} -- license -> user id
+local playerIdByLicense = {} -- license -> player id
 
 AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     local _source = source
@@ -26,40 +26,38 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     end
     deferrals.update("Henter data, vent venligst..")
 
-    local userId = checkUserIds(identifiers)
+    local playerId = checkUserIds(identifiers)
 
     local function finalizeDeferrals(status)
         if status == "notAllowlisted" then
-            deferrals.done("Ikke allowlisted [UID: " .. userId .. "]")
+            deferrals.done("Ikke allowlisted [UID: " .. playerId .. "]")
         elseif type(status) == "table" then
-            deferrals.done("\nDu er banned \n[UID: " .. userId .. "]\n Grund: " .. status.banreason .. "\n Banned af: " .. status.bannedby)
+            deferrals.done("\nDu er banned \n[UID: " .. playerId .. "]\n Grund: " .. status.banreason .. "\n Banned af: " .. status.bannedby)
         elseif status ~= true then
-            deferrals.done("Fejl: Adgang kunne ikke bekræftes [UID: " .. userId .. "]")
+            deferrals.done("Fejl: Adgang kunne ikke bekræftes [UID: " .. playerId .. "]")
         else
-            deferrals.update("Tilslutter server [UID: " .. userId .. "]")
+            deferrals.update("Tilslutter server [UID: " .. playerId .. "]")
             Wait(700)
             deferrals.done()
-            if userIdByLicense[license] == nil then
-                userIdByLicense[license] = userId
-            end
+            playerIdByLicense[license] = playerId
         end
     end
 
-    if userId then
-        deferrals.update("Data hentet [UID: " .. userId .. "]")
+    if playerId then
+        deferrals.update("Data hentet [UID: " .. playerId .. "]")
         Wait(500)
-        deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
-        local access = checkAccess(identifiers)
+        deferrals.update("Tjekker adgang [UID: " .. playerId .. "]")
+        local access = checkAccess(playerId)
         Wait(1200)
         finalizeDeferrals(access)
     else
         deferrals.update("Data ikke fundet, opretter dig i vores system..")
-        userId = insertIds(identifiers)
-        if userId then
-            deferrals.update("Bruger oprettet [UID: " .. userId .. "]")
+        playerId = insertIds(identifiers)
+        if playerId then
+            deferrals.update("Bruger oprettet [UID: " .. playerId .. "]")
             Wait(500)
-            deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
-            local access = checkAccess(identifiers)
+            deferrals.update("Tjekker adgang [UID: " .. playerId .. "]")
+            local access = checkAccess(playerId)
             Wait(1200)
             finalizeDeferrals(access)
         else
@@ -109,27 +107,43 @@ function insertIds(ids)
     return id
 end
 
-function checkAccess(ids)
-    local license = getLicense(ids)
-    if not license then
-        return false
-    end
+-- Allowlist and bans belong to the player as a whole, so they count for all their characters.
+-- These take the player id and work online and offline.
+local function readAccess(playerId)
+    playerId = toPlayerId(playerId)
+    return playerId and MySQL.single.await('SELECT allowlisted, banned, banreason, bannedby FROM user WHERE id = ?', {playerId})
+end
 
-    local result = MySQL.query.await('SELECT allowlisted, banned, banreason, bannedby FROM user WHERE identifier = ?', {license})
-    local user = result and result[1]
+local function getBan(user)
+    return user.banned == 1 and { banreason = user.banreason, bannedby = user.bannedby }
+end
+
+-- Returns the reason and who banned them, or false if they aren't banned
+function checkBan(playerId)
+    local user = readAccess(playerId)
+    return user and getBan(user) or false
+end
+
+function checkAllowlist(playerId)
+    local user = readAccess(playerId)
+    return user and user.allowlisted ~= 0 or false
+end
+
+-- Returns true, "notAllowlisted", the ban, or false if the player doesn't exist
+function checkAccess(playerId)
+    local user = readAccess(playerId)
     if not user then
         return false
     end
 
     if cfg.allowlist and user.allowlisted == 0 then
         return "notAllowlisted"
-    elseif user.banned == 1 then
-        return { banreason = user.banreason, bannedby = user.bannedby }
     end
-    return true
+    return getBan(user) or true
 end
 
-function getUserId(src)
+-- The player id of someone online, for events and commands that only know the source
+function getPlayerId(src)
     local identifiers = GetPlayerIdentifiers(src)
     local license = getLicense(identifiers)
     if not license then
@@ -137,8 +151,12 @@ function getUserId(src)
     end
 
     -- Players who were online when the resource restarted are not cached
-    if userIdByLicense[license] == nil then
-        userIdByLicense[license] = checkUserIds(identifiers)
+    if playerIdByLicense[license] == nil then
+        playerIdByLicense[license] = checkUserIds(identifiers)
     end
-    return userIdByLicense[license] or false
+    return playerIdByLicense[license] or false
 end
+
+exports('getPlayerId', getPlayerId)
+exports('checkBan', checkBan)
+exports('checkAllowlist', checkAllowlist)

@@ -64,8 +64,13 @@ end
 
 -- All character ids that belong to a player id, online or not
 function getCharacterIds(playerId)
+    playerId = toPlayerId(playerId)
+    if not playerId then
+        return {}
+    end
+
     local result = {}
-    for i, row in ipairs(MySQL.query.await('SELECT character_id FROM playerdata WHERE id = ?', {tonumber(playerId) or 0})) do
+    for i, row in ipairs(MySQL.query.await('SELECT character_id FROM playerdata WHERE id = ?', {playerId})) do
         result[i] = row.character_id
     end
     return result
@@ -103,7 +108,7 @@ local function loadPlayer(src)
         Wait(50)
     end
 
-    local playerId = getUserId(src)
+    local playerId = getPlayerId(src)
     local name = GetPlayerName(src)
     if not playerId or not name then
         print('Could not load playerdata for player ' .. src)
