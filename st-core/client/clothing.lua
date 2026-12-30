@@ -30,18 +30,20 @@ function GetPlayerAppearance(player)
    end
 
    -- Store other appearance attributes
-   appearance.hairColor1, appearance.hairColor2 = GetPedHairColor(player)
+   appearance.hairColor1 = GetPedHairColor(player)
+   appearance.hairColor2 = GetPedHairHighlightColor(player)
    appearance.eyeColor = GetPedEyeColor(player)
 
    -- Handle head overlays (if supported)
    appearance.overlays = {}
    for i = 0, 12 do
-      local value, colorType, colorValue, opacity = GetPedHeadOverlayData(player, i)
+      local _, value, colorType, colorValue, secondColorValue, opacity = GetPedHeadOverlayData(player, i)
       table.insert(appearance.overlays, {
          overlayId = i,
          value = value,
          colorType = colorType,
          colorValue = colorValue,
+         secondColorValue = secondColorValue,
          opacity = opacity
       })
    end
@@ -57,7 +59,8 @@ RegisterNetEvent('nex_client:savePlayerAppearance')
 AddEventHandler('nex_client:savePlayerAppearance',function(data)
     if data then
         TriggerServerEvent('nex_server:savePlayerAppearance', data)
-    else
+    elseif appearanceLoaded and IsScreenFadedIn() then
+        -- The screen is faded out while a respawn puts the default ped on
         local data = GetPlayerAppearance()
         TriggerServerEvent('nex_server:savePlayerAppearance', data)
     end
@@ -65,50 +68,54 @@ end)
 
 
 function LoadPlayerAppearance(appearance)
-   local playerPed = PlayerPedId()
-
    -- Load model (skin)
    local model = appearance.model
    RequestModel(model)
    while not HasModelLoaded(model) do
        Wait(0)
    end
-   SetPlayerModel(playerPed, model)
+   SetPlayerModel(PlayerId(), model)
    SetModelAsNoLongerNeeded(model)
+
+   -- Changing the model creates a new ped
+   local playerPed = PlayerPedId()
 
    print(appearance.coords.x, appearance.coords.y, appearance.coords.z, appearance.coords.h)
    SetEntityCoords(playerPed, appearance.coords.x, appearance.coords.y, appearance.coords.z)
    SetEntityHeading(playerPed, appearance.coords.h)
 
+   -- The lists start at 1 but the game ids start at 0, so use the saved ids
    -- Load drawable variations (clothes, face features, etc.)
-   for i = 0, 11 do
-       if appearance.components[i] then
-           SetPedComponentVariation(playerPed, i, appearance.components[i].drawable, appearance.components[i].texture, appearance.components[i].palette)
-       end
+   for _, component in ipairs(appearance.components) do
+       SetPedComponentVariation(playerPed, component.componentId, component.drawable, component.texture, component.palette)
    end
 
    -- Load props (hats, glasses, etc.)
-   for i = 0, 7 do
-       if appearance.props[i] and appearance.props[i].propIndex ~= -1 then
-           SetPedPropIndex(playerPed, i, appearance.props[i].propIndex, appearance.props[i].propTexture, true)
+   for _, prop in ipairs(appearance.props) do
+       if prop.propIndex ~= -1 then
+           SetPedPropIndex(playerPed, prop.propId, prop.propIndex, prop.propTexture, true)
        else
-           ClearPedProp(playerPed, i) -- If no prop is set, clear it
+           ClearPedProp(playerPed, prop.propId) -- If no prop is set, clear it
        end
    end
 
-   -- Load hair color
-   SetPedHairColor(playerPed, appearance.hairColor1, appearance.hairColor2)
+   -- Load hair color (-1 means it could not be read)
+   local hairColor = appearance.hairColor1
+   if hairColor and hairColor >= 0 then
+       SetPedHairColor(playerPed, hairColor, appearance.hairColor2 or hairColor)
+   end
 
-   -- Load head overlays (tattoos, makeup, etc.)
-   for i = 0, 12 do
-       if appearance.overlays[i] then
-           SetPedHeadOverlay(playerPed, i, appearance.overlays[i].value and 1 or 0, appearance.overlays[i].opacity)
-           SetPedHeadOverlayColor(playerPed, i, appearance.overlays[i].colorType, appearance.overlays[i].colorValue, appearance.overlays[i].colorValue)
+   -- Load head overlays (beard, makeup, etc.)
+   for _, overlay in ipairs(appearance.overlays) do
+       -- Older saves have no second color and their overlay values are mixed up, so skip them
+       if overlay.secondColorValue then
+           SetPedHeadOverlay(playerPed, overlay.overlayId, overlay.value, overlay.opacity + 0.0)
+           SetPedHeadOverlayColor(playerPed, overlay.overlayId, overlay.colorType, overlay.colorValue, overlay.secondColorValue)
        end
    end
 
    -- Load eye color
-   if appearance.eyeColor then
+   if appearance.eyeColor and appearance.eyeColor >= 0 then
        SetPedEyeColor(playerPed, appearance.eyeColor)
    end
 end

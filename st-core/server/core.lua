@@ -131,5 +131,15 @@ function checkAccess(ids)
 end
 
 function getUserId(src)
-    return userIdByLicense[getLicense(GetPlayerIdentifiers(src))] or false
+    local identifiers = GetPlayerIdentifiers(src)
+    local license = getLicense(identifiers)
+    if not license then
+        return false
+    end
+
+    -- Players who were online when the resource restarted are not cached
+    if userIdByLicense[license] == nil then
+        userIdByLicense[license] = checkUserIds(identifiers)
+    end
+    return userIdByLicense[license] or false
 end

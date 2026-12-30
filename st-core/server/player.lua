@@ -2,6 +2,10 @@ RegisterNetEvent('nex_server:playerSpawned')
 AddEventHandler('nex_server:playerSpawned', function()
    local _source = source
    local id = getUserId(_source)
+   if not id then
+      print('No user found for player ' .. _source)
+      return
+   end
 
    -- Fetch the clothing data from the database for the given user
    local result = MySQL.Sync.fetchAll('SELECT clothing FROM playerdata WHERE id = ?', {id})
@@ -29,14 +33,9 @@ RegisterNetEvent('nex_server:registerPlayerAppearance')
 AddEventHandler('nex_server:registerPlayerAppearance',function(data)
    local _source = source
    local id = getUserId(_source)
-   local result = MySQL.Async.fetchAll('SELECT clothing FROM playerdata WHERE id = ?', {id})
-   print(result)
-   print(json.encode(result))
-   if not result or #result <= 0 then
-      if data then
-         local clothing = json.encode(data)
-         MySQL.Async.execute('INSERT INTO playerdata(id, clothing) VALUES(?, ?)', {id, clothing})
-      end
+   if id and data then
+      -- Never overwrites clothing that is already saved
+      MySQL.query('INSERT INTO playerdata(id, clothing) VALUES(?, ?) ON DUPLICATE KEY UPDATE clothing = COALESCE(clothing, VALUES(clothing))', {id, json.encode(data)})
    end
 end)
 
@@ -44,9 +43,9 @@ RegisterNetEvent('nex_server:savePlayerAppearance')
 AddEventHandler('nex_server:savePlayerAppearance',function(data)
    local _source = source
    local id = getUserId(_source)
-   if data then
-      local clothing = json.encode(data)
-      MySQL.Async.execute('UPDATE playerdata SET clothing = ? WHERE id = ?', {clothing, id})
+   if id and data then
+      -- Creates the row if it is missing, a plain UPDATE would save nothing
+      MySQL.query('INSERT INTO playerdata(id, clothing) VALUES(?, ?) ON DUPLICATE KEY UPDATE clothing = VALUES(clothing)', {id, json.encode(data)})
    end
 end)
 

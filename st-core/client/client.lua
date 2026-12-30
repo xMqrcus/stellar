@@ -1,20 +1,21 @@
-local spawned = not false
-
+-- True once the saved appearance is on the ped. Saving before that would
+-- overwrite the saved clothing with the default ped.
+appearanceLoaded = false
 
 AddEventHandler('playerSpawned', function()
+    appearanceLoaded = false
     TriggerServerEvent('nex_server:playerSpawned')
-    spawned = true
 end)
 
 
 RegisterNetEvent('nex_client:playerSpawned')
 AddEventHandler('nex_client:playerSpawned', function(data)
-    local playerPed = PlayerPedId()
     local player = PlayerId()
+    appearanceLoaded = false
 
     -- Assuming the query results are returned in 'data'
     
-    if data then
+    if data and data.model and IsModelInCdimage(data.model) then
         LoadPlayerAppearance(data)
     else
         local model = GetHashKey("mp_m_freemode_01")
@@ -32,9 +33,11 @@ AddEventHandler('nex_client:playerSpawned', function(data)
 
         SetModelAsNoLongerNeeded(model)
 
-        local clothing = GetPlayerAppearance(playerPed)
+        local clothing = GetPlayerAppearance()
         TriggerServerEvent("nex_server:registerPlayerAppearance", clothing)
     end
+
+    appearanceLoaded = true
 end)
 
 TriggerServerEvent('nex_server:playerSpawned')
