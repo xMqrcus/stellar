@@ -1,1 +1,242 @@
-# stellar
+# st-core
+
+The core of the Stellar server: joining, allowlist, bans, player data, jobs, money and clothing.
+
+- [Setup](#setup)
+- [Player ID and character ID](#player-id-and-character-id)
+- [Calling the functions](#calling-the-functions)
+- [Players and characters](#players-and-characters)
+- [Bans and allowlist](#bans-and-allowlist)
+- [Money](#money)
+- [Jobs](#jobs)
+- [Examples](#examples)
+- [Inside st-core](#inside-st-core)
+- [Debugging](#debugging)
+
+## Setup
+
+Requires [oxmysql](https://github.com/overextended/oxmysql). Start it first in `server.cfg`:
+
+```cfg
+ensure oxmysql
+ensure st-core
+```
+
+The database tables are created automatically.
+
+| Setting | File | What it does |
+|---|---|---|
+| `allowlist` | `cfg/config.lua` | Only lets allowlisted players join |
+| `toggleDebug` | `cfg/config.lua` | Turns on [debug output](#debugging) |
+| `startMoney` | `cfg/config.lua` | Cash and bank a player gets on their first join |
+| `defaultJob` | `cfg/config.lua` | Job a player gets on their first join. Must exist in `cfg/jobs.lua` |
+| `cfg.jobs` | `cfg/jobs.lua` | All jobs, with their grades, titles and salaries |
+
+## Player ID and character ID
+
+| ID | Example | Belongs to | Use it for |
+|---|---|---|---|
+| `source` | `12` | The connection. Changes every time they join | Events and commands, while they are online |
+| `playerId` | `1` | The person. Shown as UID when they join | Bans, allowlist |
+| `characterId` | `3MD41UQDYSID` | The character | Money, job, clothing, inventory and everything else in the game |
+
+`playerId` and `characterId` are permanent. Always save data under one of them, never under `source`.
+
+For now each player has one character.
+
+## Calling the functions
+
+All functions below are server-side. Call them from a server script in any resource:
+
+```lua
+local characterId = exports['st-core']:getCharacterId(source)
+```
+
+- Add `dependency 'st-core'` to the `fxmanifest.lua` of the resource that uses them.
+- Functions that take a `playerId` or `characterId` also work while the player is offline.
+- Some functions wait for the database, so call them inside an event, a command or a `CreateThread`.
+- They return `false` when something is wrong, for example if the character doesn't exist.
+
+## Players and characters
+
+### getCharacterId(source)
+
+Returns the `characterId` of an online player, or `false` if their data isn't loaded.
+
+### getPlayerId(source)
+
+Returns the `playerId` of an online player, or `false`.
+
+### getCharacterIds(playerId)
+
+Returns a list of all character IDs that belong to a player. The list is empty if there are none.
+
+### getPlayerData(characterId)
+
+Returns everything about a character, or `false` if it doesn't exist:
+
+```lua
+{
+    source = 12,                  -- false while they are offline
+    playerId = 1,
+    characterId = '3MD41UQDYSID',
+    license = 'license:...',
+    name = 'PlayerName',          -- FiveM name, updated when they join
+    money = { cash = 500, bank = 5000 },
+    job = {
+        name = 'police',
+        label = 'Politi',
+        grade = 1,
+        title = 'Betjent',
+        salary = 750
+    },
+    clothing = { ... }            -- false if nothing is saved yet
+}
+```
+
+This is a copy, so changing it changes nothing. Use `addMoney`, `setJob` and so on instead.
+
+### getAllPlayerData()
+
+Returns the same data for everyone online, by character ID:
+
+```lua
+for characterId, data in pairs(exports['st-core']:getAllPlayerData()) do
+    print(characterId, data.name, data.job.title)
+end
+```
+
+## Bans and allowlist
+
+These use the `playerId`, so they count for all of a player's characters.
+
+### checkBan(playerId)
+
+Returns `{ banreason = '...', bannedby = '...' }` if the player is banned, otherwise `false`. It also returns `false` if the player doesn't exist.
+
+### checkAllowlist(playerId)
+
+Returns `true` if the player is allowlisted, otherwise `false`. It doesn't matter if `allowlist` is turned on in the config.
+
+There are no functions to ban or allowlist someone yet. Change `banned`, `banreason`, `bannedby` and `allowlisted` in the `user` table. It counts from the next time they join.
+
+## Money
+
+`account` is `'cash'` or `'bank'`. `amount` must be a whole number from 0 and up, and a balance never goes below 0. Changes are saved right away.
+
+| Function | Returns |
+|---|---|
+| `getMoney(characterId, account)` | The balance, or `false` |
+| `addMoney(characterId, account, amount)` | `true` if it was added, otherwise `false` |
+| `removeMoney(characterId, account, amount)` | `true` if it was taken. `false` if they can't afford it, and then nothing is taken |
+| `setMoney(characterId, account, amount)` | `true` if it was set, otherwise `false` |
+
+Always check what `removeMoney` returns before giving the player something. There is no need to call `getMoney` first.
+
+## Jobs
+
+### getJob(characterId)
+
+Returns the job, or `false` if the character doesn't exist. It has the same `name`, `label`, `grade`, `title` and `salary` as in [getPlayerData](#getplayerdatacharacterid).
+
+### setJob(characterId, name, grade)
+
+Returns `true`, or `false` if the character, job or grade doesn't exist. `grade` is 0 if you leave it out.
+
+### Adding a job
+
+Add it to `cfg/jobs.lua`. Grades are numbered from 0:
+
+```lua
+mechanic = {
+    label = 'Mekaniker',
+    grades = {
+        [0] = { title = 'Lærling', salary = 400 },
+        [1] = { title = 'Mekaniker', salary = 700 }
+    }
+}
+```
+
+If you remove a job, the characters who had it get `defaultJob` when they are loaded. Salaries are only stored, nothing pays them out yet.
+
+## Examples
+
+Sell something. Set the price on the server, because a player can change anything their client sends:
+
+```lua
+RegisterNetEvent('st-shop:buyWater', function()
+    local src = source
+    local characterId = exports['st-core']:getCharacterId(src)
+
+    if characterId and exports['st-core']:removeMoney(characterId, 'cash', 25) then
+        -- They paid, give them the water
+    end
+end)
+```
+
+Only for the police:
+
+```lua
+RegisterCommand('cuff', function(source)
+    local characterId = exports['st-core']:getCharacterId(source)
+    local job = characterId and exports['st-core']:getJob(characterId)
+
+    if job and job.name == 'police' then
+        -- Cuff someone
+    end
+end)
+```
+
+Set a job from the server console, also if the player is offline: `setjob 3MD41UQDYSID police 1`
+
+```lua
+RegisterCommand('setjob', function(source, args)
+    if source ~= 0 then return end -- 0 is the server console
+
+    local changed = exports['st-core']:setJob(args[1], args[2], args[3])
+    print(changed and 'Job changed' or 'Character, job or grade not found')
+end, true)
+```
+
+## Inside st-core
+
+These are only available to scripts in `st-core` itself.
+
+| Function | File | What it does |
+|---|---|---|
+| `debugPrint(category, message, ...)` | `shared/debug.lua` | Prints when `toggleDebug` is on. Client and server |
+| `getOnlinePlayer(characterId)` | `server/player/playerdata.lua` | The live data of an online character, or `nil`. Changing it doesn't save it |
+| `getPlayerBySource(source)` | `server/player/playerdata.lua` | The same, by `source` |
+| `updateOffline(query, parameters)` | `server/player/playerdata.lua` | Runs an `UPDATE` for an offline character. Use it so a player who joins at the same moment gets the new data |
+| `getJobInfo(name, grade)` | `server/player/job.lua` | Job info from `cfg/jobs.lua`, or `nil` |
+| `checkAccess(playerId)` | `server/core.lua` | If a player may join: `true`, `'notAllowlisted'`, the ban, or `false` if they don't exist |
+| `checkUserIds(identifiers)` | `server/core.lua` | Finds the `playerId` from FiveM identifiers, or `nil` |
+| `insertIds(identifiers)` | `server/core.lua` | Creates a new player and returns the `playerId`, or `nil` |
+| `getLicense(identifiers)` | `server/core.lua` | Finds the license in a list of identifiers, or `false` |
+| `toPlayerId(value)` | `server/identifiers.lua` | The value as a player ID, or `nil` if it can't be one |
+| `toCharacterId(value)` | `server/identifiers.lua` | The value as a character ID in uppercase, or `nil` if it can't be one |
+| `generateCharacterId()` | `server/identifiers.lua` | Makes a new, unused character ID |
+| `GetPlayerAppearance(ped)` | `client/clothing.lua` | Reads model, clothes, props, hair and position. Uses your own ped if you leave it out |
+| `LoadPlayerAppearance(appearance)` | `client/clothing.lua` | Puts a saved appearance on the player and moves them to the saved position |
+
+### Clothing events
+
+Clothing is saved every 10 seconds and loaded when a player spawns.
+
+| Event | Direction | What it does |
+|---|---|---|
+| `nex_server:playerSpawned` | Client to server | Asks for the saved clothing |
+| `nex_client:playerSpawned` | Server to client | Sends the clothing, or `false` for a new character |
+| `nex_server:registerPlayerAppearance` | Client to server | Saves the first clothing. Ignored if some is already saved |
+| `nex_client:savePlayerAppearance` | Server to client | Asks the client to save |
+| `nex_server:savePlayerAppearance` | Client to server | Saves the clothing |
+
+## Debugging
+
+Set `toggleDebug = true` in `cfg/config.lua` and restart `st-core`. Server output is in the server console and client output is in F8:
+
+```
+[debug:money] 3MD41UQDYSID cash -25, balance is now 475
+```
+
+Turn it off on a live server.
