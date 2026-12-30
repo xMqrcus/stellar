@@ -19,6 +19,13 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
         deferrals.done("Fejl: Identifikator")
         return
     end
+
+    -- Without a license we can't check allowlist or bans, so never let them in
+    local license = getLicense(identifiers)
+    if not license then
+        deferrals.done("Fejl: Manglende FiveM license")
+        return
+    end
     deferrals.update("Henter data, vent venligst..")
 
     local userId = checkUserIds(identifiers)
@@ -28,11 +35,12 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
             deferrals.done("Ikke allowlisted [UID: " .. userId .. "]")
         elseif type(status) == "table" then
             deferrals.done("\nDu er banned \n[UID: " .. userId .. "]\n Grund: " .. status.banreason .. "\n Banned af: " .. status.bannedby)
+        elseif status ~= true then
+            deferrals.done("Fejl: Adgang kunne ikke bekræftes [UID: " .. userId .. "]")
         else
             deferrals.update("Tilslutter server [UID: " .. userId .. "]")
             Wait(700)
             deferrals.done()
-            local license = getLicense(identifiers)
             if userIdByLicense[license] == nil then
                 userIdByLicense[license] = userId
             end
