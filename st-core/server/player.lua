@@ -1,56 +1,41 @@
 RegisterNetEvent('nex_server:playerSpawned')
 AddEventHandler('nex_server:playerSpawned', function()
    local _source = source
-   local id = getUserId(_source)
-   if not id then
-      print('No user found for player ' .. _source)
-      return
-   end
 
-   -- Fetch the clothing data from the database for the given user
-   local result = MySQL.Sync.fetchAll('SELECT clothing FROM playerdata WHERE id = ?', {id})
-
-   -- Check if we have valid data
-   if result and #result > 0 and result[1].clothing then
-      -- Decode the clothing JSON string from the database
-      local clothing = json.decode(result[1].clothing)
-      
-      if clothing then
-         -- If the clothing data is successfully decoded, send it to the client
-         TriggerClientEvent('nex_client:playerSpawned', _source, clothing)
-      else
-         -- Send a false flag to indicate no valid appearance data
-         TriggerClientEvent('nex_client:playerSpawned', _source, false)
+   -- Their playerdata may still be loading, mostly right after a resource restart
+   local attempts = 0
+   while not getPlayerBySource(_source) do
+      attempts = attempts + 1
+      if attempts > 300 or not GetPlayerName(_source) then
+         print('No playerdata loaded for player ' .. _source)
+         return
       end
-   else
-      print('No clothing data for UID ' .. id)
-      -- Send false if there’s no clothing data in the database
-      TriggerClientEvent('nex_client:playerSpawned', _source, false)
+      Wait(100)
    end
+
+   -- clothing is false if nothing is saved yet
+   TriggerClientEvent('nex_client:playerSpawned', _source, getPlayerBySource(_source).clothing)
 end)
+
+local function saveClothing(player, clothing)
+   player.clothing = clothing
+   MySQL.update('UPDATE playerdata SET clothing = ? WHERE character_id = ?', {json.encode(clothing), player.characterId})
+end
 
 RegisterNetEvent('nex_server:registerPlayerAppearance')
 AddEventHandler('nex_server:registerPlayerAppearance',function(data)
-   local _source = source
-   local id = getUserId(_source)
-   if id and data then
-      -- Never overwrites clothing that is already saved
-      MySQL.query('INSERT INTO playerdata(id, clothing) VALUES(?, ?) ON DUPLICATE KEY UPDATE clothing = COALESCE(clothing, VALUES(clothing))', {id, json.encode(data)})
+   local player = getPlayerBySource(source)
+   -- Never overwrites clothing that is already saved
+   if player and data and not player.clothing then
+      saveClothing(player, data)
    end
 end)
 
 RegisterNetEvent('nex_server:savePlayerAppearance')
 AddEventHandler('nex_server:savePlayerAppearance',function(data)
-   local _source = source
-   local id = getUserId(_source)
-   if id and data then
-      local player = getPlayer(_source)
-      if player then
-         player.clothing = data
-      end
-
-      -- Creates the row if it is missing, a plain UPDATE would save nothing
-      MySQL.query('INSERT INTO playerdata(id, clothing) VALUES(?, ?) ON DUPLICATE KEY UPDATE clothing = VALUES(clothing)', {id, json.encode(data)})
+   local player = getPlayerBySource(source)
+   if player and data then
+      saveClothing(player, data)
    end
 end)
 

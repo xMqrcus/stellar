@@ -1,10 +1,11 @@
 -- Added to playerdata if missing, so tables from older versions are updated too
 local playerdataColumns = {
-    { name = 'name',      definition = "VARCHAR(255) NOT NULL DEFAULT ''" },
-    { name = 'cash',      definition = 'BIGINT NOT NULL DEFAULT 0' },
-    { name = 'bank',      definition = 'BIGINT NOT NULL DEFAULT 0' },
-    { name = 'job',       definition = "VARCHAR(50) NOT NULL DEFAULT 'unemployed'" },
-    { name = 'job_grade', definition = 'INT NOT NULL DEFAULT 0' }
+    { name = 'character_id', definition = 'CHAR(12) NULL UNIQUE' },
+    { name = 'name',         definition = "VARCHAR(255) NOT NULL DEFAULT ''" },
+    { name = 'cash',         definition = 'BIGINT NOT NULL DEFAULT 0' },
+    { name = 'bank',         definition = 'BIGINT NOT NULL DEFAULT 0' },
+    { name = 'job',          definition = "VARCHAR(50) NOT NULL DEFAULT 'unemployed'" },
+    { name = 'job_grade',    definition = 'INT NOT NULL DEFAULT 0' }
 }
 
 -- True once all tables and columns exist
@@ -47,6 +48,11 @@ CREATE TABLE IF NOT EXISTS `playerdata` (
         if not existing[column.name] then
             MySQL.query.await(('ALTER TABLE `playerdata` ADD COLUMN `%s` %s'):format(column.name, column.definition))
         end
+    end
+
+    -- Characters from before character ids existed
+    for _, row in ipairs(MySQL.query.await('SELECT id FROM playerdata WHERE character_id IS NULL')) do
+        MySQL.update.await('UPDATE playerdata SET character_id = ? WHERE id = ?', {generateCharacterId(), row.id})
     end
 
     databaseReady = true

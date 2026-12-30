@@ -15,6 +15,7 @@ client_scripts {
 server_scripts {
     '@oxmysql/lib/MySQL.lua',
     'cfg/jobs.lua',
+    'server/identifiers.lua',
     'server/db.lua',
     'server/core.lua',
     'server/playerdata.lua',

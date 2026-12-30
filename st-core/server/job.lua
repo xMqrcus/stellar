@@ -16,21 +16,30 @@ function getJobInfo(name, grade)
     }
 end
 
-function getJob(src)
-    local player = getPlayer(src)
-    return player and getJobInfo(player.job.name, player.job.grade) or false
+-- These work online and offline
+function getJob(characterId)
+    local player = getPlayerData(characterId)
+    return player and player.job or false
 end
 
--- Returns false if the player isn't loaded, or the job or grade doesn't exist
-function setJob(src, name, grade)
-    local player = getPlayer(src)
+-- Returns false if the character, job or grade doesn't exist
+function setJob(characterId, name, grade)
     local job = getJobInfo(name, grade or 0)
-    if not player or not job then
+    if not job or not getPlayerData(characterId) then
         return false
     end
 
-    player.job = job
-    MySQL.update('UPDATE playerdata SET job = ?, job_grade = ? WHERE id = ?', {job.name, job.grade, player.id})
+    local query = 'UPDATE playerdata SET job = ?, job_grade = ? WHERE character_id = ?'
+    local parameters = {job.name, job.grade, toCharacterId(characterId)}
+
+    -- Checked after getPlayerData, because they can join or leave while it reads
+    local player = getOnlinePlayer(characterId)
+    if player then
+        player.job = job
+        MySQL.update(query, parameters)
+    else
+        updateOffline(query, parameters)
+    end
     return true
 end
 
