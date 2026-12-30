@@ -1,5 +1,4 @@
-local userTable = {}
-local userId = nil
+local userIdByLicense = {} -- license -> user id
 local access = {}
 players = {}
 
@@ -22,6 +21,8 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     end
     deferrals.update("Henter data, vent venligst..")
 
+    local userId = checkUserIds(identifiers)
+
     local function finalizeDeferrals(status)
         if status == "notAllowlisted" then
             deferrals.done("Ikke allowlisted [UID: " .. userId .. "]")
@@ -32,11 +33,13 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
             Wait(700)
             deferrals.done()
             local license = getLicense(identifiers)
-            userTable[#userTable+1] = {["userid"] = userId, ["license"] = license, ["name"] = name}
+            if userIdByLicense[license] == nil then
+                userIdByLicense[license] = userId
+            end
         end
     end
 
-    if checkUserIds(identifiers) then
+    if userId then
         deferrals.update("Data hentet [UID: " .. userId .. "]")
         Wait(500)
         deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
@@ -45,13 +48,16 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
         finalizeDeferrals(access[name])
     else
         deferrals.update("Data ikke fundet, opretter dig i vores system..")
-        if insertIds(identifiers) then 
+        userId = insertIds(identifiers)
+        if userId then
             deferrals.update("Bruger oprettet [UID: " .. userId .. "]")
             Wait(500)
             deferrals.update("Tjekker adgang [UID: " .. userId .. "]")
             access[name] = checkAccess(identifiers)
             Wait(1200)
             finalizeDeferrals(access[name])
+        else
+            deferrals.done('Fejl: Manglende FiveM Identifier eller IP, eller brugeren kunne ikke oprettes')
         end
     end
 end)
@@ -67,15 +73,12 @@ end
 
 function checkUserIds(ids)
     local license = getLicense(ids)
-    local result = MySQL.query.await('SELECT * FROM user WHERE identifier = ?', {license})
+    local result = MySQL.query.await('SELECT id FROM user WHERE identifier = ?', {license})
     if not result or not next(result) then
         print("Couldn't find identifier in database, attempting to insert")
-        return false
-    else
-        userId = result[1].id
-        return true
+        return nil
     end
-    return false
+    return result[1].id
 end
 
 function insertIds(ids)
@@ -89,53 +92,37 @@ function insertIds(ids)
         end
     end
 
-    if identifier and ip then
-        MySQL.insert("INSERT INTO user(allowlisted, banned, identifier, ip) VALUES(?, ?, ?, ?)", {false, false, identifier, ip})
-        local result = MySQL.query.await('SELECT * FROM user WHERE identifier = ?', {identifier})
-        if result and result[1] then
-            userId = result[1].id
-            print('Added ID and IP to database')
-            return true
-        end
-    else
-        deferrals.done('Fejl: Manglende FiveM Identifier eller IP')
+    if not identifier or not ip then
+        return nil
     end
 
-    return false
+    local id = MySQL.insert.await("INSERT INTO user(allowlisted, banned, identifier, ip) VALUES(?, ?, ?, ?)", {false, false, identifier, ip})
+    if id then
+        print('Added ID and IP to database')
+    end
+    return id
 end
 
 function checkAccess(ids)
-    for _, v in ipairs(ids) do
-        if string.find(v, "license:") then
-            local result = MySQL.query.await('SELECT * FROM user WHERE identifier = ?', {v})
-            if not result or not next(result) then
-                return false
-            end
-
-            if cfg.allowlist then
-                if result[1].allowlisted == 0 then
-                    return "notAllowlisted"
-                elseif result[1].banned == 1 then
-                    return { banreason = result[1].banreason, bannedby = result[1].bannedby }
-                end
-            else
-                if result[1].banned == 1 then
-                    return { banreason = result[1].banreason, bannedby = result[1].bannedby }
-                end
-            end
-            return true
-        end
+    local license = getLicense(ids)
+    if not license then
+        return false
     end
-    return false
+
+    local result = MySQL.query.await('SELECT allowlisted, banned, banreason, bannedby FROM user WHERE identifier = ?', {license})
+    local user = result and result[1]
+    if not user then
+        return false
+    end
+
+    if cfg.allowlist and user.allowlisted == 0 then
+        return "notAllowlisted"
+    elseif user.banned == 1 then
+        return { banreason = user.banreason, bannedby = user.bannedby }
+    end
+    return true
 end
 
 function getUserId(src)
-    local identifiers = GetPlayerIdentifiers(src)
-    local license = getLicense(identifiers)
-    for k,v in pairs(userTable) do
-        if userTable[k].license == license then
-            return userTable[k].userid
-        end
-    end
-    return false
+    return userIdByLicense[getLicense(GetPlayerIdentifiers(src))] or false
 end
