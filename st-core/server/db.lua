@@ -1,3 +1,15 @@
+-- Added to playerdata if missing, so tables from older versions are updated too
+local playerdataColumns = {
+    { name = 'name',      definition = "VARCHAR(255) NOT NULL DEFAULT ''" },
+    { name = 'cash',      definition = 'BIGINT NOT NULL DEFAULT 0' },
+    { name = 'bank',      definition = 'BIGINT NOT NULL DEFAULT 0' },
+    { name = 'job',       definition = "VARCHAR(50) NOT NULL DEFAULT 'unemployed'" },
+    { name = 'job_grade', definition = 'INT NOT NULL DEFAULT 0' }
+}
+
+-- True once all tables and columns exist
+databaseReady = false
+
 -- Creates the tables on startup if they don't exist
 MySQL.ready(function()
     MySQL.query.await([[
@@ -26,4 +38,16 @@ CREATE TABLE IF NOT EXISTS `playerdata` (
         REFERENCES `user` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ]])
+
+    local existing = {}
+    for _, column in ipairs(MySQL.query.await("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'playerdata'")) do
+        existing[column.name] = true
+    end
+    for _, column in ipairs(playerdataColumns) do
+        if not existing[column.name] then
+            MySQL.query.await(('ALTER TABLE `playerdata` ADD COLUMN `%s` %s'):format(column.name, column.definition))
+        end
+    end
+
+    databaseReady = true
 end)

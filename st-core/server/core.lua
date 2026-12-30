@@ -1,5 +1,4 @@
 local userIdByLicense = {} -- license -> user id
-players = {}
 
 AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     local _source = source

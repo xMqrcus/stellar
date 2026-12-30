@@ -44,6 +44,11 @@ AddEventHandler('nex_server:savePlayerAppearance',function(data)
    local _source = source
    local id = getUserId(_source)
    if id and data then
+      local player = getPlayer(_source)
+      if player then
+         player.clothing = data
+      end
+
       -- Creates the row if it is missing, a plain UPDATE would save nothing
       MySQL.query('INSERT INTO playerdata(id, clothing) VALUES(?, ?) ON DUPLICATE KEY UPDATE clothing = VALUES(clothing)', {id, json.encode(data)})
    end
