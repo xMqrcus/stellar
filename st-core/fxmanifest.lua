@@ -21,10 +21,10 @@ server_scripts {
     'server/identifiers.lua',
     'server/db.lua',
     'server/core.lua',
-    'player/playerdata.lua',
-    'player/job.lua',
-    'player/money.lua',
-    'player/player.lua'
+    'server/player/playerdata.lua',
+    'server/player/job.lua',
+    'server/player/money.lua',
+    'server/player/player.lua'
 }
 
 files {
