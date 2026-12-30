@@ -4,7 +4,10 @@ game 'gta5'
 version '1.0.0'
 lua54 'yes'
 
-shared_script 'cfg/config.lua'
+shared_scripts {
+    'cfg/config.lua',
+    'shared/debug.lua'
+}
 
 client_scripts {
     'client/client.lua',

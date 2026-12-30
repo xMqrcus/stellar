@@ -14,12 +14,15 @@ AddEventHandler('nex_server:playerSpawned', function()
    end
 
    -- clothing is false if nothing is saved yet
-   TriggerClientEvent('nex_client:playerSpawned', _source, getPlayerBySource(_source).clothing)
+   local player = getPlayerBySource(_source)
+   debugPrint('clothing', 'source %s spawned, sending %s', _source, player.clothing and 'saved clothing' or 'no clothing, new character')
+   TriggerClientEvent('nex_client:playerSpawned', _source, player.clothing)
 end)
 
 local function saveClothing(player, clothing)
    player.clothing = clothing
    MySQL.update('UPDATE playerdata SET clothing = ? WHERE character_id = ?', {json.encode(clothing), player.characterId})
+   debugPrint('clothing', 'saved clothing for character %s', player.characterId)
 end
 
 RegisterNetEvent('nex_server:registerPlayerAppearance')
@@ -28,6 +31,8 @@ AddEventHandler('nex_server:registerPlayerAppearance',function(data)
    -- Never overwrites clothing that is already saved
    if player and data and not player.clothing then
       saveClothing(player, data)
+   else
+      debugPrint('clothing', 'first clothing from source %s ignored, already saved or not loaded', source)
    end
 end)
 
@@ -36,6 +41,8 @@ AddEventHandler('nex_server:savePlayerAppearance',function(data)
    local player = getPlayerBySource(source)
    if player and data then
       saveClothing(player, data)
+   else
+      debugPrint('clothing', 'clothing from source %s not saved, playerdata not loaded or no data', source)
    end
 end)
 

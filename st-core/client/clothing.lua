@@ -63,6 +63,9 @@ AddEventHandler('nex_client:savePlayerAppearance',function(data)
         -- The screen is faded out while a respawn puts the default ped on
         local data = GetPlayerAppearance()
         TriggerServerEvent('nex_server:savePlayerAppearance', data)
+        debugPrint('clothing', 'autosave sent')
+    else
+        debugPrint('clothing', 'autosave skipped, appearance loaded: %s, screen visible: %s', appearanceLoaded, IsScreenFadedIn())
     end
 end)
 
@@ -80,7 +83,7 @@ function LoadPlayerAppearance(appearance)
    -- Changing the model creates a new ped
    local playerPed = PlayerPedId()
 
-   print(appearance.coords.x, appearance.coords.y, appearance.coords.z, appearance.coords.h)
+   debugPrint('clothing', 'loading model %s at %s, %s, %s, heading %s', model, appearance.coords.x, appearance.coords.y, appearance.coords.z, appearance.coords.h)
    SetEntityCoords(playerPed, appearance.coords.x, appearance.coords.y, appearance.coords.z)
    SetEntityHeading(playerPed, appearance.coords.h)
 

@@ -19,8 +19,10 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     end
 
     -- Without a license we can't check allowlist or bans, so never let them in
+    debugPrint('connect', '%s is connecting', name)
     local license = getLicense(identifiers)
     if not license then
+        debugPrint('connect', '%s was rejected, no license', name)
         deferrals.done("Fejl: Manglende FiveM license")
         return
     end
@@ -29,6 +31,7 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     local playerId = checkUserIds(identifiers)
 
     local function finalizeDeferrals(status)
+        debugPrint('connect', '%s (player id %s) access: %s', name, playerId, type(status) == 'table' and 'banned' or status)
         if status == "notAllowlisted" then
             deferrals.done("Ikke allowlisted [UID: " .. playerId .. "]")
         elseif type(status) == "table" then
@@ -79,7 +82,7 @@ function checkUserIds(ids)
     local license = getLicense(ids)
     local result = MySQL.query.await('SELECT id FROM user WHERE identifier = ?', {license})
     if not result or not next(result) then
-        print("Couldn't find identifier in database, attempting to insert")
+        debugPrint('player', 'no player found for this license')
         return nil
     end
     return result[1].id
@@ -97,12 +100,13 @@ function insertIds(ids)
     end
 
     if not identifier or not ip then
+        debugPrint('player', 'not created, license found: %s, ip found: %s', identifier ~= nil, ip ~= nil)
         return nil
     end
 
     local id = MySQL.insert.await("INSERT INTO user(allowlisted, banned, identifier, ip) VALUES(?, ?, ?, ?)", {false, false, identifier, ip})
     if id then
-        print('Added ID and IP to database')
+        debugPrint('player', 'created player id %s', id)
     end
     return id
 end
@@ -121,12 +125,16 @@ end
 -- Returns the reason and who banned them, or false if they aren't banned
 function checkBan(playerId)
     local user = readAccess(playerId)
-    return user and getBan(user) or false
+    local ban = user and getBan(user) or false
+    debugPrint('access', 'checkBan player id %s: %s', playerId, not user and 'player not found' or ban and 'banned' or 'not banned')
+    return ban
 end
 
 function checkAllowlist(playerId)
     local user = readAccess(playerId)
-    return user and user.allowlisted ~= 0 or false
+    local allowlisted = user and user.allowlisted ~= 0 or false
+    debugPrint('access', 'checkAllowlist player id %s: %s', playerId, not user and 'player not found' or allowlisted)
+    return allowlisted
 end
 
 -- Returns true, "notAllowlisted", the ban, or false if the player doesn't exist
@@ -154,6 +162,7 @@ function getPlayerId(src)
     if playerIdByLicense[license] == nil then
         playerIdByLicense[license] = checkUserIds(identifiers)
     end
+    debugPrint('player', 'getPlayerId source %s: %s', src, playerIdByLicense[license] or false)
     return playerIdByLicense[license] or false
 end
 

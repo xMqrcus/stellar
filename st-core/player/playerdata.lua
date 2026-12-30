@@ -59,7 +59,9 @@ end
 
 -- The character an online player is on, for events and commands that only know the source
 function getCharacterId(src)
-    return characterIdBySource[tonumber(src)] or false
+    local characterId = characterIdBySource[tonumber(src)] or false
+    debugPrint('playerdata', 'getCharacterId source %s: %s', src, characterId)
+    return characterId
 end
 
 -- All character ids that belong to a player id, online or not
@@ -73,16 +75,22 @@ function getCharacterIds(playerId)
     for i, row in ipairs(MySQL.query.await('SELECT character_id FROM playerdata WHERE id = ?', {playerId})) do
         result[i] = row.character_id
     end
+    debugPrint('playerdata', 'getCharacterIds player id %s: %s', playerId, #result > 0 and table.concat(result, ', ') or 'none')
     return result
 end
 
 -- Everything about a character, online or not, or false if it doesn't exist
-function getPlayerData(characterId)
-    characterId = toCharacterId(characterId)
+function getPlayerData(value)
+    local characterId = toCharacterId(value)
     if not characterId then
+        debugPrint('playerdata', 'getPlayerData: %s is not a character id', value)
         return false
     end
-    return copy(players[characterId]) or readCharacter(characterId) or false
+
+    local online = players[characterId] ~= nil
+    local data = copy(players[characterId]) or readCharacter(characterId) or false
+    debugPrint('playerdata', 'getPlayerData %s: %s', characterId, online and 'online' or data and 'offline, read from the database' or 'not found')
+    return data
 end
 
 -- The same for everyone online, by character id
@@ -99,6 +107,7 @@ function updateOffline(query, parameters)
     if not ok then
         error(result, 0)
     end
+    debugPrint('playerdata', 'offline update changed %s row(s)', result)
     return result > 0
 end
 
@@ -117,11 +126,13 @@ local function loadPlayer(src)
 
     local characterId = MySQL.scalar.await('SELECT character_id FROM playerdata WHERE id = ?', {playerId})
     if characterId then
+        debugPrint('playerdata', 'player id %s has character %s, loading it', playerId, characterId)
         MySQL.update.await('UPDATE playerdata SET name = ? WHERE character_id = ?', {name, characterId})
     else
         characterId = generateCharacterId()
         MySQL.query.await('INSERT INTO playerdata(id, character_id, name, cash, bank, job, job_grade) VALUES(?, ?, ?, ?, ?, ?, ?)',
             {playerId, characterId, name, cfg.startMoney.cash, cfg.startMoney.bank, cfg.defaultJob.name, cfg.defaultJob.grade})
+        debugPrint('playerdata', 'first join, created character %s for player id %s', characterId, playerId)
     end
 
     -- Read again if the character was changed as offline in the meantime
@@ -136,12 +147,15 @@ local function loadPlayer(src)
 
     -- They may have left, or been loaded already, while the database was working
     if not player or not GetPlayerName(src) or getPlayerBySource(src) then
+        debugPrint('playerdata', 'source %s left or was already loaded, skipping', src)
         return
     end
 
     player.source = src
     players[characterId] = player
     characterIdBySource[src] = characterId
+    debugPrint('playerdata', 'loaded %s: source %s, character %s, cash %s, bank %s, job %s (grade %s), clothing %s', player.name, src, characterId,
+        player.money.cash, player.money.bank, player.job.name, player.job.grade, player.clothing and 'saved' or 'none')
 end
 
 AddEventHandler('playerJoining', function()
@@ -153,6 +167,7 @@ AddEventHandler('playerDropped', function()
     -- If they already reconnected, the character belongs to the new connection
     if player and player.source == source then
         players[player.characterId] = nil
+        debugPrint('playerdata', 'removed character %s, source %s left', player.characterId, source)
     end
     characterIdBySource[source] = nil
 end)

@@ -4,6 +4,7 @@ appearanceLoaded = false
 
 AddEventHandler('playerSpawned', function()
     appearanceLoaded = false
+    debugPrint('clothing', 'spawned, asking the server for clothing')
     TriggerServerEvent('nex_server:playerSpawned')
 end)
 
@@ -18,6 +19,7 @@ AddEventHandler('nex_client:playerSpawned', function(data)
     if data and data.model and IsModelInCdimage(data.model) then
         LoadPlayerAppearance(data)
     else
+        debugPrint('clothing', 'no usable clothing saved, using the default model')
         local model = GetHashKey("mp_m_freemode_01")
         RequestModel(model)
         while not HasModelLoaded(model) do
@@ -38,6 +40,7 @@ AddEventHandler('nex_client:playerSpawned', function(data)
     end
 
     appearanceLoaded = true
+    debugPrint('clothing', 'appearance is ready, autosave is on')
 end)
 
 TriggerServerEvent('nex_server:playerSpawned')

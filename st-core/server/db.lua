@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS `playerdata` (
     end
     for _, column in ipairs(playerdataColumns) do
         if not existing[column.name] then
+            debugPrint('db', 'adding column %s to playerdata', column.name)
             MySQL.query.await(('ALTER TABLE `playerdata` ADD COLUMN `%s` %s'):format(column.name, column.definition))
         end
     end
@@ -56,4 +57,5 @@ CREATE TABLE IF NOT EXISTS `playerdata` (
     end
 
     databaseReady = true
+    debugPrint('db', 'tables are ready')
 end)

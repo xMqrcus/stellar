@@ -35,5 +35,6 @@ function generateCharacterId()
         end
         characterId = table.concat(result)
     until not MySQL.scalar.await('SELECT 1 FROM playerdata WHERE character_id = ?', {characterId})
+    debugPrint('id', 'generated character id %s', characterId)
     return characterId
 end
