@@ -44,8 +44,9 @@ end)
 for name, config in pairs(cfg.items) do
     if config.heal then
         registerUsableItem(name, function(src, item)
-            if removeItem(getCharacterId(src), name, 1, item.slot) then
+            if removeItem(getCharacterId(src), name, 1, item.slot, true) then
                 TriggerClientEvent('nex_client:heal', src, config.heal)
+                notify(src, ('Du brugte 1 %s'):format(config.label), 'success', 'Inventar')
             end
         end)
     end

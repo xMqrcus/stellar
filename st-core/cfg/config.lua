@@ -10,6 +10,17 @@ cfg = {
    defaultJob = { name = 'unemployed', grade = 0 }, -- must exist in cfg/jobs.lua
    startItems = {}, -- for example { { name = 'water', amount = 2 } }, from cfg/items.lua
 
+   -- Notifications, shown by the resource noxen_notify
+   notify = {
+      time = 5000, -- in milliseconds
+      sound = false,
+      -- Tell players when these change
+      money = true,
+      items = true,
+      job = true,
+      vehicles = true
+   },
+
    inventory = {
       slots = 30,
       maxWeight = 30000, -- in grams

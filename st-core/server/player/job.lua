@@ -23,8 +23,9 @@ function getJob(characterId)
     return player and deepCopy(player.job) or false
 end
 
--- Returns false if the character, job or grade doesn't exist
-function setJob(characterId, name, grade)
+-- Returns false if the character, job or grade doesn't exist.
+-- An online player gets a notification if the job is new, unless silent is true.
+function setJob(characterId, name, grade, silent)
     local job = getJobInfo(name, grade or 0)
     if not job then
         debugPrint('job', 'setJob %s refused, job %s (grade %s) does not exist', characterId, name, grade or 0)
@@ -41,8 +42,13 @@ function setJob(characterId, name, grade)
     -- Checked after getPlayerData, because they can join or leave while it reads
     local player = getOnlinePlayer(characterId)
     if player then
+        local changed = player.job.name ~= job.name or player.job.grade ~= job.grade
         player.job = job
         MySQL.update(query, parameters)
+        if changed and not silent then
+            local text = job.label == job.title and job.label or ('%s, %s'):format(job.label, job.title)
+            notifyChange(characterId, 'job', ('Dit nye job: %s'):format(text), 'info', 'Job')
+        end
     else
         updateOffline(query, parameters)
     end

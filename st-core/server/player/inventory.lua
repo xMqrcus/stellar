@@ -349,8 +349,14 @@ function canCarryItem(characterId, name, amount, info)
     return room and true or false
 end
 
--- Returns false and gives nothing if they can't carry all of it
-function addItem(characterId, name, amount, info)
+local roomMessages = {
+    ['too heavy'] = 'Du kan ikke bære mere',
+    ['no free slots'] = 'Du har ikke plads til mere'
+}
+
+-- Returns false and gives nothing if they can't carry all of it.
+-- An online player gets a notification either way, unless silent is true. The same for removeItem.
+function addItem(characterId, name, amount, info, silent)
     characterId, amount = toCharacterId(characterId), toCount(amount or 1)
     if not characterId or not amount or not cfg.items[name] or (info ~= nil and type(info) ~= 'table') then
         debugPrint('inventory', 'addItem refused, invalid character id, amount, info or item %s', name)
@@ -365,11 +371,18 @@ function addItem(characterId, name, amount, info)
         return addTo(items, name, amount, info)
     end)
     debugPrint('inventory', 'addItem %s %s x%s: %s', characterId, name, amount, added and 'added' or reason)
+    if not silent then
+        if added then
+            notifyChange(characterId, 'items', ('+%s %s'):format(amount, cfg.items[name].label), 'success', 'Inventar')
+        elseif roomMessages[reason] then
+            notifyChange(characterId, 'items', roomMessages[reason], 'error', 'Inventar')
+        end
+    end
     return added
 end
 
 -- Returns false and takes nothing if they don't have enough. slot is optional and only takes from that slot.
-function removeItem(characterId, name, amount, slot)
+function removeItem(characterId, name, amount, slot, silent)
     characterId, amount = toCharacterId(characterId), toCount(amount or 1)
     if not characterId or not amount or (slot ~= nil and not toCount(slot)) then
         debugPrint('inventory', 'removeItem refused, invalid character id, amount or slot')
@@ -380,10 +393,16 @@ function removeItem(characterId, name, amount, slot)
         return removeFrom(items, name, amount, slot)
     end)
     debugPrint('inventory', 'removeItem %s %s x%s: %s', characterId, name, amount, removed and 'removed' or reason)
+    if removed and not silent then
+        -- It may not be in cfg/items.lua anymore
+        local item = cfg.items[name]
+        notifyChange(characterId, 'items', ('-%s %s'):format(amount, item and item.label or name), 'info', 'Inventar')
+    end
     return removed
 end
 
 -- Moves, stacks or swaps. Leave amount out to move everything in the slot.
+-- Returns true, or false and the reason.
 function moveItem(characterId, from, to, amount)
     characterId, from, to = toCharacterId(characterId), toCount(from), toCount(to)
     if not characterId or not from or not to or (amount ~= nil and not toCount(amount)) then
@@ -395,7 +414,7 @@ function moveItem(characterId, from, to, amount)
         return moveBetween(items, from, to, amount and toCount(amount))
     end)
     debugPrint('inventory', 'moveItem %s slot %s to %s: %s', characterId, from, to, moved and 'moved' or reason)
-    return moved
+    return moved, reason
 end
 
 RegisterNetEvent('nex_server:openInventory')
@@ -403,6 +422,7 @@ AddEventHandler('nex_server:openInventory', function()
     local player = getPlayerBySource(source)
     if not player then
         debugPrint('inventory', 'source %s could not open, playerdata not loaded', source)
+        notify(source, 'Dine data er ikke klar endnu, prøv igen om lidt', 'warning', 'Inventar')
         return
     end
     viewers[source] = true
@@ -416,11 +436,20 @@ AddEventHandler('nex_server:closeInventory', function()
     debugPrint('inventory', 'source %s closed their inventory', source)
 end)
 
+local moveMessages = {
+    ['the stack is full'] = 'Der er ikke plads til flere i stakken',
+    ['the slot is taken'] = 'Pladsen er optaget'
+}
+
 RegisterNetEvent('nex_server:moveItem')
 AddEventHandler('nex_server:moveItem', function(from, to, amount)
-    local player = getPlayerBySource(source)
+    local src = source
+    local player = getPlayerBySource(src)
     if player then
-        moveItem(player.characterId, from, to, amount)
+        local moved, reason = moveItem(player.characterId, from, to, amount)
+        if not moved and moveMessages[reason] then
+            notify(src, moveMessages[reason], 'error', 'Inventar')
+        end
     end
 end)
 
@@ -446,9 +475,7 @@ RegisterCommand('giveitem', function(src, args)
     local characterId = toCharacterId(args[1]) or getCharacterId(args[1])
     local added = characterId and addItem(characterId, args[2], tonumber(args[3] or 1) or 0)
     debugPrint('inventory', 'giveitem was used by source %s', src)
-    if src == 0 then
-        print(added and 'Item added' or 'Not added: unknown character or item, invalid amount, or no room')
-    end
+    replyToCommand(src, added and 'Item added' or 'Not added: unknown character or item, invalid amount, or no room', added)
 end, true)
 
 exports('getInventory', getInventory)
