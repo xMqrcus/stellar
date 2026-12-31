@@ -7,19 +7,20 @@ local characterIdBySource = {}
 local offlineWrites = 0
 local offlineWritesPending = 0
 
-local function copy(value)
+function deepCopy(value)
     if type(value) ~= 'table' then
         return value
     end
     local result = {}
     for k, v in pairs(value) do
-        result[k] = copy(v)
+        result[k] = deepCopy(v)
     end
     return result
 end
 
 local function readCharacter(characterId)
-    local row = MySQL.single.await('SELECT p.id, p.name, p.cash, p.bank, p.job, p.job_grade, p.clothing, u.identifier FROM playerdata p JOIN user u ON u.id = p.id WHERE p.character_id = ?', {characterId})
+    waitForInventorySave(characterId)
+    local row = MySQL.single.await('SELECT p.id, p.name, p.cash, p.bank, p.job, p.job_grade, p.clothing, p.inventory, u.identifier FROM playerdata p JOIN user u ON u.id = p.id WHERE p.character_id = ?', {characterId})
     if not row then
         return nil
     end
@@ -41,7 +42,8 @@ local function readCharacter(characterId)
             bank = math.tointeger(tonumber(row.bank))
         },
         job = job,
-        clothing = row.clothing and json.decode(row.clothing) or false
+        clothing = row.clothing and json.decode(row.clothing) or false,
+        inventory = decodeInventory(row.inventory)
     }
 end
 
@@ -88,14 +90,14 @@ function getPlayerData(value)
     end
 
     local online = players[characterId] ~= nil
-    local data = copy(players[characterId]) or readCharacter(characterId) or false
+    local data = deepCopy(players[characterId]) or readCharacter(characterId) or false
     debugPrint('playerdata', 'getPlayerData %s: %s', characterId, online and 'online' or data and 'offline, read from the database' or 'not found')
     return data
 end
 
 -- The same for everyone online, by character id
 function getAllPlayerData()
-    return copy(players)
+    return deepCopy(players)
 end
 
 -- Runs an UPDATE for a character that is offline, returns true if it changed anything
@@ -130,8 +132,8 @@ local function loadPlayer(src)
         MySQL.update.await('UPDATE playerdata SET name = ? WHERE character_id = ?', {name, characterId})
     else
         characterId = generateCharacterId()
-        MySQL.query.await('INSERT INTO playerdata(id, character_id, name, cash, bank, job, job_grade) VALUES(?, ?, ?, ?, ?, ?, ?)',
-            {playerId, characterId, name, cfg.startMoney.cash, cfg.startMoney.bank, cfg.defaultJob.name, cfg.defaultJob.grade})
+        MySQL.query.await('INSERT INTO playerdata(id, character_id, name, cash, bank, job, job_grade, inventory) VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
+            {playerId, characterId, name, cfg.startMoney.cash, cfg.startMoney.bank, cfg.defaultJob.name, cfg.defaultJob.grade, createStartInventory()})
         debugPrint('playerdata', 'first join, created character %s for player id %s', characterId, playerId)
     end
 
@@ -149,6 +151,11 @@ local function loadPlayer(src)
     if not player or not GetPlayerName(src) or getPlayerBySource(src) then
         debugPrint('playerdata', 'source %s left or was already loaded, skipping', src)
         return
+    end
+
+    -- If the old connection is still here, its items may be newer than the ones in the database
+    if players[characterId] then
+        player.inventory = players[characterId].inventory
     end
 
     player.source = src

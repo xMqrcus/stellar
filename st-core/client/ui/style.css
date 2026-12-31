@@ -1,0 +1,68 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: #e9edf2;
+    font: 1.5vh/1.35 "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+}
+
+#inventory {
+    width: 72vh;
+    padding: 2vh;
+    background: rgba(17, 21, 28, .94);
+    border: 1px solid #2c3542;
+    border-radius: 1vh;
+}
+
+header { display: flex; align-items: baseline; gap: 1.5vh; }
+h1 { flex: 1; font-size: 2.2vh; font-weight: 600; }
+#weight { color: #a3afbf; font-variant-numeric: tabular-nums; }
+
+button {
+    color: inherit;
+    font: inherit;
+    background: #2a3443;
+    border: 0;
+    border-radius: .5vh;
+    cursor: pointer;
+}
+button:hover:enabled { background: #384559; }
+button:disabled { opacity: .4; cursor: default; }
+#close { width: 3vh; height: 3vh; font-size: 2vh; line-height: 1; }
+
+#weight-bar { height: .5vh; margin: 1.2vh 0 1.6vh; background: #242c38; border-radius: 1vh; overflow: hidden; }
+#weight-fill { height: 100%; width: 0; background: #6db3f2; transition: width .15s; }
+#weight-fill.heavy { background: #ef8354; }
+
+#slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: .8vh; max-height: 62vh; overflow-y: auto; }
+
+.slot, #dragged {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 10vh;
+    padding: 1.6vh .6vh .6vh;
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: #1c232e;
+    border: 1px solid #2c3542;
+    border-radius: .6vh;
+}
+.slot.filled { background: #263040; cursor: grab; }
+.slot.filled:hover { border-color: #51627a; }
+.slot.selected { border-color: #6db3f2; }
+.slot.target { border-color: #e9edf2; }
+.amount { position: absolute; top: .4vh; right: .7vh; color: #a3afbf; font-size: 1.3vh; }
+
+#dragged { position: fixed; width: 11vh; pointer-events: none; opacity: .9; transform: translate(-50%, -50%); background: #263040; }
+
+footer { display: flex; align-items: center; gap: 2vh; min-height: 5vh; margin-top: 1.6vh; }
+#details { flex: 1; }
+#details strong { display: block; }
+#details span { color: #a3afbf; }
+#use { padding: 1vh 2.4vh; }

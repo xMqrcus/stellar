@@ -1,6 +1,6 @@
 # st-core
 
-The core of the Stellar server: joining, allowlist, bans, player data, jobs, money and clothing.
+The core of the Stellar server: joining, allowlist, bans, player data, jobs, money, inventory and clothing.
 
 - [Setup](#setup)
 - [Player ID and character ID](#player-id-and-character-id)
@@ -9,6 +9,7 @@ The core of the Stellar server: joining, allowlist, bans, player data, jobs, mon
 - [Bans and allowlist](#bans-and-allowlist)
 - [Money](#money)
 - [Jobs](#jobs)
+- [Inventory](#inventory)
 - [Examples](#examples)
 - [Inside st-core](#inside-st-core)
 - [Debugging](#debugging)
@@ -30,7 +31,10 @@ The database tables are created automatically.
 | `toggleDebug` | `cfg/config.lua` | Turns on [debug output](#debugging) |
 | `startMoney` | `cfg/config.lua` | Cash and bank a player gets on their first join |
 | `defaultJob` | `cfg/config.lua` | Job a player gets on their first join. Must exist in `cfg/jobs.lua` |
+| `startItems` | `cfg/config.lua` | Items a player gets on their first join. Must exist in `cfg/items.lua` |
+| `inventory` | `cfg/config.lua` | Number of slots, max weight in grams and the default key |
 | `cfg.jobs` | `cfg/jobs.lua` | All jobs, with their grades, titles and salaries |
+| `cfg.items` | `cfg/items.lua` | All items, with their label, weight and stack size |
 
 ## Player ID and character ID
 
@@ -90,11 +94,14 @@ Returns everything about a character, or `false` if it doesn't exist:
         title = 'Betjent',
         salary = 750
     },
-    clothing = { ... }            -- false if nothing is saved yet
+    clothing = { ... },           -- false if nothing is saved yet
+    inventory = {                 -- by slot, empty slots are left out
+        [1] = { name = 'water', amount = 2 }
+    }
 }
 ```
 
-This is a copy, so changing it changes nothing. Use `addMoney`, `setJob` and so on instead.
+This is a copy, so changing it changes nothing. Use `addMoney`, `setJob` and so on instead. If you only need the job, money or items, use `getJob`, `getMoney`, `hasItem` or `getInventory`, they are faster.
 
 ### getAllPlayerData()
 
@@ -159,6 +166,69 @@ mechanic = {
 
 If you remove a job, the characters who had it get `defaultJob` when they are loaded. Salaries are only stored, nothing pays them out yet.
 
+## Inventory
+
+Players open it with F2, or the key they pick in their FiveM settings. They can move, stack, split and use items.
+
+`name` is the item name from `cfg/items.lua`. `amount` is 1 if you leave it out. Changes are saved right away.
+
+| Function | Returns |
+|---|---|
+| `getInventory(characterId)` | The items by slot, or `false` if the character doesn't exist |
+| `getItemCount(characterId, name)` | How many they have in total, or `false` if the character doesn't exist |
+| `hasItem(characterId, name, amount)` | `true` if they have at least that many |
+| `canCarryItem(characterId, name, amount, info)` | `true` if there is room for all of it |
+| `addItem(characterId, name, amount, info)` | `true` if it was added. `false` if there isn't room for all of it, and then nothing is added |
+| `removeItem(characterId, name, amount, slot)` | `true` if it was taken. `false` if they don't have enough, and then nothing is taken. With `slot`, it only takes from that slot |
+| `moveItem(characterId, from, to, amount)` | `true` if it was moved, stacked or swapped. Moves everything in the slot if you leave `amount` out |
+
+`info` is an optional table with extra data for that item, like `{ serial = 'AB123' }`. Items only stack if their `info` is the same.
+
+Always check what `removeItem` and `addItem` return. There is no need to call `hasItem` or `canCarryItem` first.
+
+To loop through an inventory, use `pairs`, because there can be empty slots:
+
+```lua
+for slot, item in pairs(exports['st-core']:getInventory(characterId) or {}) do
+    print(slot, item.name, item.amount)
+end
+```
+
+### Giving an item from the console
+
+`giveitem 3MD41UQDYSID water 5`, or with the server ID while they are online: `giveitem 12 water 5`
+
+It works in the server console, and in the game for admins with the ace permission `command.giveitem`.
+
+### Adding an item
+
+Add it to `cfg/items.lua`:
+
+```lua
+burger = { label = 'Burger', description = 'Med ekstra ost', weight = 350, stack = 5 },
+```
+
+`weight` is in grams for one, and `stack` is how many fit in one slot. With `heal = 25`, players can use the item to get 25 health, and it is used up.
+
+If you remove an item from the file, players keep the ones they have, but they weigh nothing and can't be used. They work again if you add it back.
+
+### registerUsableItem(name, callback)
+
+Makes an item do something when a player uses it. The callback has to remove the item itself, if it should be used up:
+
+```lua
+exports['st-core']:registerUsableItem('water', function(source, item)
+    -- item has name, amount, slot and info
+    local characterId = exports['st-core']:getCharacterId(source)
+
+    if characterId and exports['st-core']:removeItem(characterId, item.name, 1, item.slot) then
+        -- It was used up, now give them something for it
+    end
+end)
+```
+
+Returns `false` if the item isn't in `cfg/items.lua`. Each item has one callback, the last one registered counts. Register again if `st-core` has been restarted.
+
 ## Examples
 
 Sell something. Set the price on the server, because a player can change anything their client sends:
@@ -169,7 +239,10 @@ RegisterNetEvent('st-shop:buyWater', function()
     local characterId = exports['st-core']:getCharacterId(src)
 
     if characterId and exports['st-core']:removeMoney(characterId, 'cash', 25) then
-        -- They paid, give them the water
+        -- They paid. Give the money back if they can't carry the water
+        if not exports['st-core']:addItem(characterId, 'water') then
+            exports['st-core']:addMoney(characterId, 'cash', 25)
+        end
     end
 end)
 ```
@@ -209,6 +282,11 @@ These are only available to scripts in `st-core` itself.
 | `getPlayerBySource(source)` | `server/player/playerdata.lua` | The same, by `source` |
 | `updateOffline(query, parameters)` | `server/player/playerdata.lua` | Runs an `UPDATE` for an offline character. Use it so a player who joins at the same moment gets the new data |
 | `getJobInfo(name, grade)` | `server/player/job.lua` | Job info from `cfg/jobs.lua`, or `nil` |
+| `deepCopy(value)` | `server/player/playerdata.lua` | A copy of a table and everything in it |
+| `decodeInventory(value)` | `server/player/inventory.lua` | Turns the saved JSON into items by slot |
+| `createStartInventory()` | `server/player/inventory.lua` | `startItems` as JSON, for a new character |
+| `waitForInventorySave(characterId)` | `server/player/inventory.lua` | Waits if the inventory is being saved. Call it before reading one from the database |
+| `isUsableItem(name)` | `server/player/useitem.lua` | If something is registered for the item |
 | `checkAccess(playerId)` | `server/core.lua` | If a player may join: `true`, `'notAllowlisted'`, the ban, or `false` if they don't exist |
 | `checkUserIds(identifiers)` | `server/core.lua` | Finds the `playerId` from FiveM identifiers, or `nil` |
 | `insertIds(identifiers)` | `server/core.lua` | Creates a new player and returns the `playerId`, or `nil` |
@@ -230,6 +308,22 @@ Clothing is saved every 10 seconds and loaded when a player spawns.
 | `nex_server:registerPlayerAppearance` | Client to server | Saves the first clothing. Ignored if some is already saved |
 | `nex_client:savePlayerAppearance` | Server to client | Asks the client to save |
 | `nex_server:savePlayerAppearance` | Client to server | Saves the clothing |
+
+### Inventory events
+
+The player only gets their items when they open the inventory, and after that only the slots that change.
+
+| Event | Direction | What it does |
+|---|---|---|
+| `nex_server:openInventory` | Client to server | Asks for the items, and for changes until it is closed |
+| `nex_client:openInventory` | Server to client | Sends all items and opens the window |
+| `nex_client:updateInventory` | Server to client | Sends the slots that changed |
+| `nex_server:closeInventory` | Client to server | Stops the changes |
+| `nex_server:moveItem` | Client to server | Moves, stacks, splits or swaps |
+| `nex_server:useItem` | Client to server | Uses the item in a slot |
+| `nex_client:heal` | Server to client | Gives health from an item with `heal` |
+
+The window itself is in `client/ui`.
 
 ## Debugging
 

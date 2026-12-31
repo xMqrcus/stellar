@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <title>Inventar</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="inventory" hidden>
+        <header>
+            <h1>Inventar</h1>
+            <span id="weight"></span>
+            <button id="close" aria-label="Luk">&times;</button>
+        </header>
+        <div id="weight-bar"><div id="weight-fill"></div></div>
+        <div id="slots"></div>
+        <footer>
+            <div id="details">
+                <strong id="item-label"></strong>
+                <span id="item-description"></span>
+            </div>
+            <button id="use" disabled>Brug</button>
+        </footer>
+    </main>
+    <div id="dragged" hidden></div>
+    <script src="script.js"></script>
+</body>
+</html>
