@@ -48,10 +48,6 @@ function GetPlayerAppearance(player)
       })
    end
 
-   appearance.coords = {}
-   appearance.coords.x,appearance.coords.y,appearance.coords.z = table.unpack(GetEntityCoords(player))
-   appearance.coords.h = GetEntityHeading(player)
-
    return appearance
 end
 
@@ -63,6 +59,7 @@ AddEventHandler('nex_client:savePlayerAppearance',function(data)
         -- The screen is faded out while a respawn puts the default ped on
         local data = GetPlayerAppearance()
         TriggerServerEvent('nex_server:savePlayerAppearance', data)
+        SavePlayerStatus()
         debugPrint('clothing', 'autosave sent')
     else
         debugPrint('clothing', 'autosave skipped, appearance loaded: %s, screen visible: %s', appearanceLoaded, IsScreenFadedIn())
@@ -83,9 +80,7 @@ function LoadPlayerAppearance(appearance)
    -- Changing the model creates a new ped
    local playerPed = PlayerPedId()
 
-   debugPrint('clothing', 'loading model %s at %s, %s, %s, heading %s', model, appearance.coords.x, appearance.coords.y, appearance.coords.z, appearance.coords.h)
-   SetEntityCoords(playerPed, appearance.coords.x, appearance.coords.y, appearance.coords.z)
-   SetEntityHeading(playerPed, appearance.coords.h)
+   debugPrint('clothing', 'loading model %s', model)
 
    -- The lists start at 1 but the game ids start at 0, so use the saved ids
    -- Load drawable variations (clothes, face features, etc.)

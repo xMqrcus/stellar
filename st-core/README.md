@@ -1,15 +1,16 @@
 # st-core
 
-The core of the Stellar server: joining, allowlist, bans, player data, jobs, money, inventory and clothing.
+The core of the Stellar server: joining, allowlist, bans, player data, jobs, money, inventory, clothing and vehicles.
 
 - [Setup](#setup)
-- [Player ID and character ID](#player-id-and-character-id)
+- [Users, players and vehicles](#users-players-and-vehicles)
 - [Calling the functions](#calling-the-functions)
 - [Players and characters](#players-and-characters)
 - [Bans and allowlist](#bans-and-allowlist)
 - [Money](#money)
 - [Jobs](#jobs)
 - [Inventory](#inventory)
+- [Vehicles](#vehicles)
 - [Examples](#examples)
 - [Inside st-core](#inside-st-core)
 - [Debugging](#debugging)
@@ -23,7 +24,9 @@ ensure oxmysql
 ensure st-core
 ```
 
-The database tables are created automatically.
+Vehicles need OneSync, so turn it on in txAdmin or with `set onesync on`.
+
+The database tables are created automatically, and tables from older versions are updated the first time `st-core` starts. Make a backup of the database before you update. After the update, older versions of `st-core` can't use the database.
 
 | Setting | File | What it does |
 |---|---|---|
@@ -35,18 +38,24 @@ The database tables are created automatically.
 | `inventory` | `cfg/config.lua` | Number of slots, max weight in grams and the default key |
 | `cfg.jobs` | `cfg/jobs.lua` | All jobs, with their grades, titles and salaries |
 | `cfg.items` | `cfg/items.lua` | All items, with their label, weight and stack size |
+| `cfg.vehicles` | `cfg/vehicles.lua` | All vehicles a player can own, with their label and type |
 
-## Player ID and character ID
+## Users, players and vehicles
 
-| ID | Example | Belongs to | Use it for |
-|---|---|---|---|
-| `source` | `12` | The connection. Changes every time they join | Events and commands, while they are online |
-| `playerId` | `1` | The person. Shown as UID when they join | Bans, allowlist |
-| `characterId` | `3MD41UQDYSID` | The character | Money, job, clothing, inventory and everything else in the game |
+A **user** is the whole person. A **player** is the character they play.
 
-`playerId` and `characterId` are permanent. Always save data under one of them, never under `source`.
+| ID | Example | Belongs to | Table | Use it for |
+|---|---|---|---|---|
+| `playerId` | `1` | The user. Shown as UID when they join | `userdata` | Bans, allowlist |
+| `characterId` | `3MD41UQDYSID` | The player, meaning the character | `playerdata` | Money, job, inventory, health, location, clothing |
+| `vehicleId` | `VH2375718571` | One vehicle | `vehicles` | Owner, plate, condition, mods |
+| `source` | `12` | The connection. Changes every time they join | None | Events and commands, while they are online |
 
-For now each player has one character.
+Note that `playerId` is the ID of the **user**, even though the name says player.
+
+The first three are permanent. Always save data under one of them, never under `source`. Vehicles have one row each in `vehicles`, with the `characterId` of the owner.
+
+For now each user has one character. New data for a character needs a column in `playerdataColumns` in `server/db.lua`.
 
 ## Calling the functions
 
@@ -57,7 +66,7 @@ local characterId = exports['st-core']:getCharacterId(source)
 ```
 
 - Add `dependency 'st-core'` to the `fxmanifest.lua` of the resource that uses them.
-- Functions that take a `playerId` or `characterId` also work while the player is offline.
+- Functions that take a `playerId`, `characterId` or `vehicleId` also work while the player is offline.
 - Some functions wait for the database, so call them inside an event, a command or a `CreateThread`.
 - They return `false` when something is wrong, for example if the character doesn't exist.
 
@@ -94,12 +103,17 @@ Returns everything about a character, or `false` if it doesn't exist:
         title = 'Betjent',
         salary = 750
     },
+    health = 200,                 -- 200 is full, 100 and below is dead
+    armour = 0,                   -- 0 to 100
+    location = { x = 1.0, y = 2.0, z = 3.0, h = 90.0 }, -- false if nothing is saved yet
     clothing = { ... },           -- false if nothing is saved yet
     inventory = {                 -- by slot, empty slots are left out
         [1] = { name = 'water', amount = 2 }
     }
 }
 ```
+
+Health, armour and location are updated every 10 seconds while they are online. Vehicles are not included, use [getVehicles](#vehicles).
 
 This is a copy, so changing it changes nothing. Use `addMoney`, `setJob` and so on instead. If you only need the job, money or items, use `getJob`, `getMoney`, `hasItem` or `getInventory`, they are faster.
 
@@ -125,7 +139,7 @@ Returns `{ banreason = '...', bannedby = '...' }` if the player is banned, other
 
 Returns `true` if the player is allowlisted, otherwise `false`. It doesn't matter if `allowlist` is turned on in the config.
 
-There are no functions to ban or allowlist someone yet. Change `banned`, `banreason`, `bannedby` and `allowlisted` in the `user` table. It counts from the next time they join.
+There are no functions to ban or allowlist someone yet. Change `banned`, `banreason`, `bannedby` and `allowlisted` in the `userdata` table. It counts from the next time they join.
 
 ## Money
 
@@ -229,6 +243,90 @@ end)
 
 Returns `false` if the item isn't in `cfg/items.lua`. Each item has one callback, the last one registered counts. Register again if `st-core` has been restarted.
 
+## Vehicles
+
+Each vehicle has a permanent `vehicleId`: `VH` and 10 digits. It belongs to a character and keeps its ID when it gets a new owner.
+
+| Function | Returns |
+|---|---|
+| `createVehicle(characterId, model, mods)` | The new `vehicleId`, or `false` if the character or model doesn't exist. `mods` is optional. It doesn't put the vehicle in the world |
+| `getVehicle(vehicleId)` | [Everything about it](#vehicle-data), or `false` |
+| `getVehicles(characterId)` | A list with the same data for every vehicle they own |
+| `setVehicleOwner(vehicleId, characterId)` | `true`, or `false` if one of them doesn't exist |
+| `setVehicleMods(vehicleId, mods)` | `true`, or `false` if a [mod](#mods) is invalid, and then nothing is changed. Changes only the mods you pass |
+| `setVehicleFuel(vehicleId, fuel)` | `true` if it was set. `fuel` is from 0 to 100 |
+| `deleteVehicle(vehicleId)` | `true` if it was deleted for good |
+| `spawnVehicle(vehicleId, location)` | The network ID, or `false` if it is already out. `location` is `{ x, y, z, h }` by name. Leave it out to use the place it was last |
+| `storeVehicle(vehicleId)` | `true` if it was saved and removed from the world, `false` if it wasn't out |
+| `getVehicleId(netId)` | The `vehicleId` of a vehicle in the world, or `false` if it isn't a saved one |
+
+These functions don't check who is asking. In a garage, check on the server that `getVehicle(vehicleId).characterId` is the player's own `characterId`.
+
+```lua
+local vehicleId = exports['st-core']:createVehicle(characterId, 'sultan', { primaryColour = 27, turbo = true })
+local netId = vehicleId and exports['st-core']:spawnVehicle(vehicleId, { x = 215.8, y = -810.1, z = 30.7, h = 160.0 })
+```
+
+The condition and location are saved every 10 seconds while the vehicle is out, if they changed. When `st-core` stops, all vehicles are saved and removed from the world. They don't come back by themselves, spawn them again.
+
+### Vehicle data
+
+```lua
+{
+    vehicleId = 'VH2375718571',
+    characterId = '3MD41UQDYSID', -- the owner
+    model = 'sultan',
+    label = 'Karin Sultan',
+    plate = 'AB12345',
+    engineHealth = 1000,          -- 0 to 1000, like the next two
+    bodyHealth = 1000,
+    tankHealth = 1000,
+    fuel = 100,                   -- 0 to 100, nothing uses fuel yet
+    dirt = 0,                     -- 0 to 15
+    mods = { engine = 3, turbo = true, livery = 1 },
+    damage = { tyres = { 0 }, windows = { 1 } }, -- burst tyres and broken windows, by the game's numbers
+    location = { x = 1.0, y = 2.0, z = 3.0, h = 90.0 }, -- where it was last, or false
+    netId = 1234                  -- false while it isn't out
+}
+```
+
+### Mods
+
+Mods you leave out are standard. Pass `false` to `setVehicleMods` to remove one.
+
+| Mod | Value |
+|---|---|
+| `engine`, `brakes`, `transmission`, `suspension`, `armour`, `horn`, `spoiler`, `frontWheels` and the other parts in `shared/vehicleparts.lua` | The number of the part, from 0 |
+| `livery`, `roofLivery` | The number of the livery, from 0 |
+| `turbo`, `xenon`, `customTyres`, `bulletproofTyres` | `true` |
+| `primaryColour`, `secondaryColour`, `pearlColour`, `wheelColour`, `interiorColour`, `dashboardColour` | The game's colour number. 0 is black |
+| `customPrimary`, `customSecondary`, `neonColour`, `tyreSmokeColour` | `{ r = 255, g = 0, b = 0 }` |
+| `neon` | `{ left = true, right = true, front = true, back = true }` |
+| `extras` | `{ [1] = true, [2] = false }` |
+| `wheelType`, `windowTint`, `plateStyle`, `xenonColour` | The game's number |
+
+For a tuning shop, `exports['st-core']:getVehicleMods(vehicle)` in a **client** script reads all mods from a vehicle in this format. Send them to your own server script, check the price there and save them with `setVehicleMods`.
+
+### Adding a vehicle
+
+Add it to `cfg/vehicles.lua`. The key is the spawn name in lowercase:
+
+```lua
+bati = { label = 'Pegassi Bati 801', type = 'bike' },
+```
+
+If you remove a vehicle from the file, players keep it, but it can't be spawned until you add it back.
+
+### Vehicle commands
+
+They work in the server console, and in the game for admins with the ace permission `command.<name>`.
+
+| Command | What it does |
+|---|---|
+| `givevehicle <character id or server id> <model>` | Creates a vehicle and shows its ID |
+| `spawnvehicle <vehicle id> [server id]` | Spawns it in front of that player, or yourself |
+| `storevehicle <vehicle id>` | Saves it and removes it from the world |
+
 ## Examples
 
 Sell something. Set the price on the server, because a player can change anything their client sends:
@@ -281,6 +379,8 @@ These are only available to scripts in `st-core` itself.
 | `getOnlinePlayer(characterId)` | `server/player/playerdata.lua` | The live data of an online character, or `nil`. Changing it doesn't save it |
 | `getPlayerBySource(source)` | `server/player/playerdata.lua` | The same, by `source` |
 | `updateOffline(query, parameters)` | `server/player/playerdata.lua` | Runs an `UPDATE` for an offline character. Use it so a player who joins at the same moment gets the new data |
+| `getStatus(player)` | `server/player/status.lua` | Health, armour and location, for the client |
+| `toLocation(value)` | `server/player/status.lua` | A clean `{ x, y, z, h }`, or `nil` if it isn't a location |
 | `getJobInfo(name, grade)` | `server/player/job.lua` | Job info from `cfg/jobs.lua`, or `nil` |
 | `deepCopy(value)` | `server/player/playerdata.lua` | A copy of a table and everything in it |
 | `decodeInventory(value)` | `server/player/inventory.lua` | Turns the saved JSON into items by slot |
@@ -294,20 +394,31 @@ These are only available to scripts in `st-core` itself.
 | `toPlayerId(value)` | `server/identifiers.lua` | The value as a player ID, or `nil` if it can't be one |
 | `toCharacterId(value)` | `server/identifiers.lua` | The value as a character ID in uppercase, or `nil` if it can't be one |
 | `generateCharacterId()` | `server/identifiers.lua` | Makes a new, unused character ID |
-| `GetPlayerAppearance(ped)` | `client/clothing.lua` | Reads model, clothes, props, hair and position. Uses your own ped if you leave it out |
-| `LoadPlayerAppearance(appearance)` | `client/clothing.lua` | Puts a saved appearance on the player and moves them to the saved position |
+| `toVehicleId(value)` | `server/identifiers.lua` | The value as a vehicle ID in uppercase, or `nil` if it can't be one |
+| `generateVehicleId()` | `server/identifiers.lua` | Makes a new, unused vehicle ID |
+| `mergeMods(mods, changes)` | `server/vehicle/mods.lua` | The mods with the changes added, or `nil` and the invalid one |
+| `withVehicle(vehicleId, action)` | `server/vehicle/vehicledata.lua` | Runs `action` while nothing else changes the vehicle |
+| `readVehicle(vehicleId)` | `server/vehicle/vehicledata.lua` | The live data if it is out, otherwise read from the database |
+| `updateCondition(spawned)` | `server/vehicle/spawn.lua` | Reads damage and location from the world |
+| `sendVehicleSetup(vehicleId)` | `server/vehicle/spawn.lua` | Puts the saved mods on a vehicle that is out |
+| `removeFromWorld(vehicleId)` | `server/vehicle/spawn.lua` | Saves and removes it. Call it inside `withVehicle` |
+| `SavePlayerStatus()` | `client/status.lua` | Sends health, armour and location to the server |
+| `LoadPlayerStatus(status)` | `client/status.lua` | Puts the player at the saved location, with the saved health and armour |
+| `GetPlayerAppearance(ped)` | `client/clothing.lua` | Reads model, clothes, props and hair. Uses your own ped if you leave it out |
+| `LoadPlayerAppearance(appearance)` | `client/clothing.lua` | Puts a saved appearance on the player |
 
-### Clothing events
+### Clothing and status events
 
-Clothing is saved every 10 seconds and loaded when a player spawns.
+Clothing, health, armour and location are saved every 10 seconds and loaded when a player spawns. After a death, the player gets full health instead of the saved health.
 
 | Event | Direction | What it does |
 |---|---|---|
 | `nex_server:playerSpawned` | Client to server | Asks for the saved clothing |
-| `nex_client:playerSpawned` | Server to client | Sends the clothing, or `false` for a new character |
+| `nex_client:playerSpawned` | Server to client | Sends the clothing, or `false` for a new character, and the health, armour and location |
 | `nex_server:registerPlayerAppearance` | Client to server | Saves the first clothing. Ignored if some is already saved |
 | `nex_client:savePlayerAppearance` | Server to client | Asks the client to save |
 | `nex_server:savePlayerAppearance` | Client to server | Saves the clothing |
+| `nex_server:savePlayerStatus` | Client to server | Saves health, armour and location |
 
 ### Inventory events
 
@@ -324,6 +435,10 @@ The player only gets their items when they open the inventory, and after that on
 | `nex_client:heal` | Server to client | Gives health from an item with `heal` |
 
 The window itself is in `client/ui`.
+
+### Vehicle events
+
+The server spawns the vehicle and puts plate, fuel, mods and damage in the state bag `vehicleSetup`. The client that controls the vehicle puts them on, and then sends `nex_server:vehicleReady`. From then on the server reads the damage itself.
 
 ## Debugging
 

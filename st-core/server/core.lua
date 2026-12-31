@@ -28,6 +28,11 @@ AddEventHandler("playerConnecting", function(name, setMessage, deferrals)
     end
     deferrals.update("Henter data, vent venligst..")
 
+    -- The tables may still be on their way if the server just started
+    while not databaseReady do
+        Wait(50)
+    end
+
     local playerId = checkUserIds(identifiers)
 
     local function finalizeDeferrals(status)
@@ -80,7 +85,7 @@ end
 
 function checkUserIds(ids)
     local license = getLicense(ids)
-    local result = MySQL.query.await('SELECT id FROM user WHERE identifier = ?', {license})
+    local result = MySQL.query.await('SELECT id FROM userdata WHERE identifier = ?', {license})
     if not result or not next(result) then
         debugPrint('player', 'no player found for this license')
         return nil
@@ -104,7 +109,7 @@ function insertIds(ids)
         return nil
     end
 
-    local id = MySQL.insert.await("INSERT INTO user(allowlisted, banned, identifier, ip) VALUES(?, ?, ?, ?)", {false, false, identifier, ip})
+    local id = MySQL.insert.await("INSERT INTO userdata(allowlisted, banned, identifier, ip) VALUES(?, ?, ?, ?)", {false, false, identifier, ip})
     if id then
         debugPrint('player', 'created player id %s', id)
     end
@@ -115,7 +120,7 @@ end
 -- These take the player id and work online and offline.
 local function readAccess(playerId)
     playerId = toPlayerId(playerId)
-    return playerId and MySQL.single.await('SELECT allowlisted, banned, banreason, bannedby FROM user WHERE id = ?', {playerId})
+    return playerId and MySQL.single.await('SELECT allowlisted, banned, banreason, bannedby FROM userdata WHERE id = ?', {playerId})
 end
 
 local function getBan(user)
