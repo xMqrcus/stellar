@@ -1,6 +1,6 @@
 # st-core
 
-The core of the Stellar server: joining, allowlist, bans, player data, jobs, money, inventory, clothing and vehicles.
+The core of the Stellar server: joining, allowlist, bans, player data, jobs, money, inventory, clothing, vehicles and notifications.
 
 - [Setup](#setup)
 - [Users, players and vehicles](#users-players-and-vehicles)
@@ -11,18 +11,22 @@ The core of the Stellar server: joining, allowlist, bans, player data, jobs, mon
 - [Jobs](#jobs)
 - [Inventory](#inventory)
 - [Vehicles](#vehicles)
+- [Notifications](#notifications)
 - [Examples](#examples)
 - [Inside st-core](#inside-st-core)
 - [Debugging](#debugging)
 
 ## Setup
 
-Requires [oxmysql](https://github.com/overextended/oxmysql). Start it first in `server.cfg`:
+Requires [oxmysql](https://github.com/overextended/oxmysql). Notifications are shown by `noxen_notify`. Start both first in `server.cfg`:
 
 ```cfg
 ensure oxmysql
+ensure noxen_notify
 ensure st-core
 ```
+
+`st-core` also works without `noxen_notify`, but then players get no notifications.
 
 Vehicles need OneSync, so turn it on in txAdmin or with `set onesync on`.
 
@@ -36,6 +40,7 @@ The database tables are created automatically, and tables from older versions ar
 | `defaultJob` | `cfg/config.lua` | Job a player gets on their first join. Must exist in `cfg/jobs.lua` |
 | `startItems` | `cfg/config.lua` | Items a player gets on their first join. Must exist in `cfg/items.lua` |
 | `inventory` | `cfg/config.lua` | Number of slots, max weight in grams and the default key |
+| `notify` | `cfg/config.lua` | How long [notifications](#notifications) are shown, if they have sound, and which changes players are told about |
 | `cfg.jobs` | `cfg/jobs.lua` | All jobs, with their grades, titles and salaries |
 | `cfg.items` | `cfg/items.lua` | All items, with their label, weight and stack size |
 | `cfg.vehicles` | `cfg/vehicles.lua` | All vehicles a player can own, with their label and type |
@@ -148,11 +153,11 @@ There are no functions to ban or allowlist someone yet. Change `banned`, `banrea
 | Function | Returns |
 |---|---|
 | `getMoney(characterId, account)` | The balance, or `false` |
-| `addMoney(characterId, account, amount)` | `true` if it was added, otherwise `false` |
-| `removeMoney(characterId, account, amount)` | `true` if it was taken. `false` if they can't afford it, and then nothing is taken |
-| `setMoney(characterId, account, amount)` | `true` if it was set, otherwise `false` |
+| `addMoney(characterId, account, amount, silent)` | `true` if it was added, otherwise `false` |
+| `removeMoney(characterId, account, amount, silent)` | `true` if it was taken. `false` if they can't afford it, and then nothing is taken |
+| `setMoney(characterId, account, amount, silent)` | `true` if it was set, otherwise `false` |
 
-Always check what `removeMoney` returns before giving the player something. There is no need to call `getMoney` first.
+Always check what `removeMoney` returns before giving the player something. There is no need to call `getMoney` first. The player gets a [notification](#notifications), unless `silent` is `true`.
 
 ## Jobs
 
@@ -160,9 +165,9 @@ Always check what `removeMoney` returns before giving the player something. Ther
 
 Returns the job, or `false` if the character doesn't exist. It has the same `name`, `label`, `grade`, `title` and `salary` as in [getPlayerData](#getplayerdatacharacterid).
 
-### setJob(characterId, name, grade)
+### setJob(characterId, name, grade, silent)
 
-Returns `true`, or `false` if the character, job or grade doesn't exist. `grade` is 0 if you leave it out.
+Returns `true`, or `false` if the character, job or grade doesn't exist. `grade` is 0 if you leave it out. The player gets a [notification](#notifications) if the job is new, unless `silent` is `true`.
 
 ### Adding a job
 
@@ -192,13 +197,13 @@ Players open it with F2, or the key they pick in their FiveM settings. They can 
 | `getItemCount(characterId, name)` | How many they have in total, or `false` if the character doesn't exist |
 | `hasItem(characterId, name, amount)` | `true` if they have at least that many |
 | `canCarryItem(characterId, name, amount, info)` | `true` if there is room for all of it |
-| `addItem(characterId, name, amount, info)` | `true` if it was added. `false` if there isn't room for all of it, and then nothing is added |
-| `removeItem(characterId, name, amount, slot)` | `true` if it was taken. `false` if they don't have enough, and then nothing is taken. With `slot`, it only takes from that slot |
-| `moveItem(characterId, from, to, amount)` | `true` if it was moved, stacked or swapped. Moves everything in the slot if you leave `amount` out |
+| `addItem(characterId, name, amount, info, silent)` | `true` if it was added. `false` if there isn't room for all of it, and then nothing is added |
+| `removeItem(characterId, name, amount, slot, silent)` | `true` if it was taken. `false` if they don't have enough, and then nothing is taken. With `slot`, it only takes from that slot |
+| `moveItem(characterId, from, to, amount)` | `true` if it was moved, stacked or swapped. Moves everything in the slot if you leave `amount` out. Otherwise `false` and the reason |
 
 `info` is an optional table with extra data for that item, like `{ serial = 'AB123' }`. Items only stack if their `info` is the same.
 
-Always check what `removeItem` and `addItem` return. There is no need to call `hasItem` or `canCarryItem` first.
+Always check what `removeItem` and `addItem` return. There is no need to call `hasItem` or `canCarryItem` first. The player gets a [notification](#notifications), unless `silent` is `true`.
 
 To loop through an inventory, use `pairs`, because there can be empty slots:
 
@@ -249,16 +254,18 @@ Each vehicle has a permanent `vehicleId`: `VH` and 10 digits. It belongs to a ch
 
 | Function | Returns |
 |---|---|
-| `createVehicle(characterId, model, mods)` | The new `vehicleId`, or `false` if the character or model doesn't exist. `mods` is optional. It doesn't put the vehicle in the world |
+| `createVehicle(characterId, model, mods, silent)` | The new `vehicleId`, or `false` if the character or model doesn't exist. `mods` is optional. It doesn't put the vehicle in the world |
 | `getVehicle(vehicleId)` | [Everything about it](#vehicle-data), or `false` |
 | `getVehicles(characterId)` | A list with the same data for every vehicle they own |
-| `setVehicleOwner(vehicleId, characterId)` | `true`, or `false` if one of them doesn't exist |
+| `setVehicleOwner(vehicleId, characterId, silent)` | `true`, or `false` if one of them doesn't exist |
 | `setVehicleMods(vehicleId, mods)` | `true`, or `false` if a [mod](#mods) is invalid, and then nothing is changed. Changes only the mods you pass |
 | `setVehicleFuel(vehicleId, fuel)` | `true` if it was set. `fuel` is from 0 to 100 |
 | `deleteVehicle(vehicleId)` | `true` if it was deleted for good |
 | `spawnVehicle(vehicleId, location)` | The network ID, or `false` if it is already out. `location` is `{ x, y, z, h }` by name. Leave it out to use the place it was last |
 | `storeVehicle(vehicleId)` | `true` if it was saved and removed from the world, `false` if it wasn't out |
 | `getVehicleId(netId)` | The `vehicleId` of a vehicle in the world, or `false` if it isn't a saved one |
+
+The old and the new owner get a [notification](#notifications), unless `silent` is `true`.
 
 These functions don't check who is asking. In a garage, check on the server that `getVehicle(vehicleId).characterId` is the player's own `characterId`.
 
@@ -327,6 +334,38 @@ They work in the server console, and in the game for admins with the ace permiss
 | `spawnvehicle <vehicle id> [server id]` | Spawns it in front of that player, or yourself |
 | `storevehicle <vehicle id>` | Saves it and removes it from the world |
 
+## Notifications
+
+### notify(source, message, type, title, time)
+
+Shows a notification to an online player. Only `source` and `message` are required:
+
+```lua
+exports['st-core']:notify(source, 'Du er for langt væk', 'error')
+```
+
+- `type` is `'success'`, `'error'`, `'info'` or `'warning'`. It is `'info'` if you leave it out.
+- `title` is a standard title for the type if you leave it out.
+- `time` is in milliseconds. It is `cfg.notify.time` if you leave it out.
+- The text can have color tags from `noxen_notify`, like `~r~`. HTML is shown as plain text.
+
+Returns `false` if the player isn't online or `noxen_notify` isn't running.
+
+### Automatic notifications
+
+Online players are told about these by themselves. Turn each one off in `cfg.notify`:
+
+| Setting | When |
+|---|---|
+| `money` | Money is added, taken or set, or `removeMoney` is refused because they can't afford it |
+| `items` | Items are added or taken, or `addItem` is refused because there isn't room |
+| `job` | They get a new job or grade |
+| `vehicles` | They get a vehicle, or it gets another owner |
+
+To show your own message instead, pass `true` as `silent`, the last argument of the function. Use `nil` for the ones you skip: `addItem(characterId, 'water', 1, nil, true)`.
+
+Players are also told when they use an item with `heal`, when an item can't be moved, and when their data isn't loaded. Admins get the answer to their commands as a notification.
+
 ## Examples
 
 Sell something. Set the price on the server, because a player can change anything their client sends:
@@ -376,6 +415,8 @@ These are only available to scripts in `st-core` itself.
 | Function | File | What it does |
 |---|---|---|
 | `debugPrint(category, message, ...)` | `shared/debug.lua` | Prints when `toggleDebug` is on. Client and server |
+| `notifyChange(characterId, category, message, type, title)` | `server/notify.lua` | A notification if the character is online and `category` is on in `cfg.notify` |
+| `replyToCommand(source, message, success, keep)` | `server/notify.lua` | Answers a command in the console or as a notification, or in the chat if `noxen_notify` isn't running. With `keep`, always in the chat too |
 | `getOnlinePlayer(characterId)` | `server/player/playerdata.lua` | The live data of an online character, or `nil`. Changing it doesn't save it |
 | `getPlayerBySource(source)` | `server/player/playerdata.lua` | The same, by `source` |
 | `updateOffline(query, parameters)` | `server/player/playerdata.lua` | Runs an `UPDATE` for an offline character. Use it so a player who joins at the same moment gets the new data |

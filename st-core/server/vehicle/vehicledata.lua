@@ -65,7 +65,8 @@ local function generatePlate()
 end
 
 -- Gives a character a new vehicle. mods is optional. Returns the vehicleId, or false.
-function createVehicle(characterId, model, mods)
+-- An online owner gets a notification, unless silent is true. The same for setVehicleOwner.
+function createVehicle(characterId, model, mods, silent)
     characterId = toCharacterId(characterId)
     model = type(model) == 'string' and model:lower()
     local clean, invalid = mergeMods({}, mods or {})
@@ -82,6 +83,9 @@ function createVehicle(characterId, model, mods)
     MySQL.query.await('INSERT INTO vehicles(vehicle_id, character_id, model, plate, mods) VALUES(?, ?, ?, ?, ?)',
         {vehicleId, characterId, model, generatePlate(), json.encode(clean)})
     debugPrint('vehicle', 'created %s, a %s for character %s', vehicleId, model, characterId)
+    if not silent then
+        notifyChange(characterId, 'vehicles', ('Du har fået: %s'):format(cfg.vehicles[model].label), 'success', 'Køretøj')
+    end
     return vehicleId
 end
 
@@ -113,7 +117,7 @@ function getVehicles(characterId)
 end
 
 -- Returns true, or false if the vehicle or the character doesn't exist
-function setVehicleOwner(vehicleId, characterId)
+function setVehicleOwner(vehicleId, characterId, silent)
     vehicleId, characterId = toVehicleId(vehicleId), toCharacterId(characterId)
     if not vehicleId or not characterId or not getPlayerData(characterId) then
         debugPrint('vehicle', 'setVehicleOwner refused, invalid vehicle or character')
@@ -126,8 +130,13 @@ function setVehicleOwner(vehicleId, characterId)
             return false
         end
         MySQL.update.await('UPDATE vehicles SET character_id = ? WHERE vehicle_id = ?', {characterId, vehicleId})
+        local oldOwner = data.characterId
         data.characterId = characterId
         debugPrint('vehicle', '%s now belongs to %s', vehicleId, characterId)
+        if oldOwner ~= characterId and not silent then
+            notifyChange(oldOwner, 'vehicles', ('Du ejer ikke længere: %s'):format(data.label), 'info', 'Køretøj')
+            notifyChange(characterId, 'vehicles', ('Du har fået: %s'):format(data.label), 'success', 'Køretøj')
+        end
         return true
     end)
 end

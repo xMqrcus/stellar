@@ -8,6 +8,7 @@ AddEventHandler('nex_server:playerSpawned', function()
       attempts = attempts + 1
       if attempts > 300 or not GetPlayerName(_source) then
          print('No playerdata loaded for player ' .. _source)
+         notify(_source, 'Dine data kunne ikke hentes. Prøv at tilslutte igen.', 'error', nil, 15000)
          return
       end
       Wait(100)

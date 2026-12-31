@@ -18,6 +18,14 @@ local offlineSetQueries = {
     bank = 'UPDATE playerdata SET bank = ? WHERE character_id = ?'
 }
 
+local accountLabels = { cash = 'Kontanter', bank = 'Bank' }
+
+-- 1234567 becomes 1.234.567
+local function formatAmount(amount)
+    local text = tostring(amount):reverse():gsub('(%d%d%d)', '%1.'):reverse()
+    return (text:gsub('^%.', ''))
+end
+
 -- Only whole numbers from 0 and up are valid amounts
 local function toAmount(value)
     local amount = type(value) == 'number' and math.tointeger(value)
@@ -28,7 +36,7 @@ local function toAmount(value)
     return nil
 end
 
-local function changeMoney(characterId, account, change)
+local function changeMoney(characterId, account, change, silent)
     characterId = toCharacterId(characterId)
     if not characterId or not onlineQueries[account] then
         debugPrint('money', 'change refused, invalid character id or account %s', account)
@@ -48,15 +56,23 @@ local function changeMoney(characterId, account, change)
     local balance = player.money[account] + change
     if balance < 0 or balance > MAX_MONEY then
         debugPrint('money', '%s %s %s refused, balance is %s', characterId, account, change, player.money[account])
+        if balance < 0 and not silent then
+            notifyChange(characterId, 'money', 'Du har ikke penge nok', 'error', accountLabels[account])
+        end
         return false
     end
     player.money[account] = balance
     MySQL.update(onlineQueries[account], {change, characterId})
     debugPrint('money', '%s %s %s, balance is now %s', characterId, account, change, balance)
+    if not silent then
+        notifyChange(characterId, 'money', ('%s%s kr.'):format(change > 0 and '+' or '-', formatAmount(math.abs(change))),
+            change > 0 and 'success' or 'info', accountLabels[account])
+    end
     return true
 end
 
 -- These work online and offline. account is 'cash' or 'bank'.
+-- An online player gets a notification about a change, unless silent is true.
 function getMoney(characterId, account)
     local player = getOnlinePlayer(characterId) or getPlayerData(characterId)
     local balance = player and player.money[account] or false
@@ -64,18 +80,18 @@ function getMoney(characterId, account)
     return balance
 end
 
-function addMoney(characterId, account, amount)
+function addMoney(characterId, account, amount, silent)
     amount = toAmount(amount)
-    return amount ~= nil and changeMoney(characterId, account, amount)
+    return amount ~= nil and changeMoney(characterId, account, amount, silent)
 end
 
 -- Returns false and takes nothing if the character can't afford it
-function removeMoney(characterId, account, amount)
+function removeMoney(characterId, account, amount, silent)
     amount = toAmount(amount)
-    return amount ~= nil and changeMoney(characterId, account, -amount)
+    return amount ~= nil and changeMoney(characterId, account, -amount, silent)
 end
 
-function setMoney(characterId, account, amount)
+function setMoney(characterId, account, amount, silent)
     amount = toAmount(amount)
     if not amount or not onlineQueries[account] or not getPlayerData(characterId) then
         debugPrint('money', 'setMoney %s %s refused, invalid amount, account or character', characterId, account)
@@ -85,7 +101,7 @@ function setMoney(characterId, account, amount)
     -- Checked after getPlayerData, because they can join or leave while it reads
     local player = getOnlinePlayer(characterId)
     if player then
-        return changeMoney(characterId, account, amount - player.money[account])
+        return changeMoney(characterId, account, amount - player.money[account], silent)
     end
     updateOffline(offlineSetQueries[account], {amount, toCharacterId(characterId)})
     debugPrint('money', 'setMoney %s (offline) %s: %s', characterId, account, amount)

@@ -26,6 +26,7 @@ server_scripts {
     'cfg/vehicles.lua',
     'server/identifiers.lua',
     'server/db.lua',
+    'server/notify.lua',
     'server/core.lua',
     'server/player/playerdata.lua',
     'server/player/status.lua',
