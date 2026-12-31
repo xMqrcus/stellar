@@ -16,7 +16,7 @@ AddEventHandler('nex_server:playerSpawned', function()
    -- clothing is false if nothing is saved yet
    local player = getPlayerBySource(_source)
    debugPrint('clothing', 'source %s spawned, sending %s', _source, player.clothing and 'saved clothing' or 'no clothing, new character')
-   TriggerClientEvent('nex_client:playerSpawned', _source, player.clothing)
+   TriggerClientEvent('nex_client:playerSpawned', _source, player.clothing, getStatus(player))
 end)
 
 local function saveClothing(player, clothing)
@@ -51,4 +51,4 @@ CreateThread(function()
       Wait(10 * 1000)
       TriggerClientEvent('nex_client:savePlayerAppearance', -1)
    end
-end)
+end)

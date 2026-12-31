@@ -20,7 +20,7 @@ end
 
 local function readCharacter(characterId)
     waitForInventorySave(characterId)
-    local row = MySQL.single.await('SELECT p.id, p.name, p.cash, p.bank, p.job, p.job_grade, p.clothing, p.inventory, u.identifier FROM playerdata p JOIN user u ON u.id = p.id WHERE p.character_id = ?', {characterId})
+    local row = MySQL.single.await('SELECT p.user_id, p.name, p.cash, p.bank, p.job, p.job_grade, p.health, p.armour, p.location, p.clothing, p.inventory, u.identifier FROM playerdata p JOIN userdata u ON u.id = p.user_id WHERE p.character_id = ?', {characterId})
     if not row then
         return nil
     end
@@ -33,7 +33,7 @@ local function readCharacter(characterId)
 
     return {
         source = false, -- the server id while online
-        playerId = row.id,
+        playerId = row.user_id,
         characterId = characterId,
         license = row.identifier,
         name = row.name,
@@ -42,6 +42,9 @@ local function readCharacter(characterId)
             bank = math.tointeger(tonumber(row.bank))
         },
         job = job,
+        health = row.health,
+        armour = row.armour,
+        location = row.location and json.decode(row.location) or false,
         clothing = row.clothing and json.decode(row.clothing) or false,
         inventory = decodeInventory(row.inventory)
     }
@@ -74,7 +77,7 @@ function getCharacterIds(playerId)
     end
 
     local result = {}
-    for i, row in ipairs(MySQL.query.await('SELECT character_id FROM playerdata WHERE id = ?', {playerId})) do
+    for i, row in ipairs(MySQL.query.await('SELECT character_id FROM playerdata WHERE user_id = ?', {playerId})) do
         result[i] = row.character_id
     end
     debugPrint('playerdata', 'getCharacterIds player id %s: %s', playerId, #result > 0 and table.concat(result, ', ') or 'none')
@@ -126,13 +129,13 @@ local function loadPlayer(src)
         return
     end
 
-    local characterId = MySQL.scalar.await('SELECT character_id FROM playerdata WHERE id = ?', {playerId})
+    local characterId = MySQL.scalar.await('SELECT character_id FROM playerdata WHERE user_id = ?', {playerId})
     if characterId then
         debugPrint('playerdata', 'player id %s has character %s, loading it', playerId, characterId)
         MySQL.update.await('UPDATE playerdata SET name = ? WHERE character_id = ?', {name, characterId})
     else
         characterId = generateCharacterId()
-        MySQL.query.await('INSERT INTO playerdata(id, character_id, name, cash, bank, job, job_grade, inventory) VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
+        MySQL.query.await('INSERT INTO playerdata(user_id, character_id, name, cash, bank, job, job_grade, inventory) VALUES(?, ?, ?, ?, ?, ?, ?, ?)',
             {playerId, characterId, name, cfg.startMoney.cash, cfg.startMoney.bank, cfg.defaultJob.name, cfg.defaultJob.grade, createStartInventory()})
         debugPrint('playerdata', 'first join, created character %s for player id %s', characterId, playerId)
     end

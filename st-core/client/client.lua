@@ -10,7 +10,7 @@ end)
 
 
 RegisterNetEvent('nex_client:playerSpawned')
-AddEventHandler('nex_client:playerSpawned', function(data)
+AddEventHandler('nex_client:playerSpawned', function(data, status)
     local player = PlayerId()
     appearanceLoaded = false
 
@@ -39,8 +39,10 @@ AddEventHandler('nex_client:playerSpawned', function(data)
         TriggerServerEvent("nex_server:registerPlayerAppearance", clothing)
     end
 
+    LoadPlayerStatus(status)
+
     appearanceLoaded = true
     debugPrint('clothing', 'appearance is ready, autosave is on')
 end)
 
-TriggerServerEvent('nex_server:playerSpawned')
+TriggerServerEvent('nex_server:playerSpawned')
