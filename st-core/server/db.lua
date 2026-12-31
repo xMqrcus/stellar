@@ -5,7 +5,8 @@ local playerdataColumns = {
     { name = 'cash',         definition = 'BIGINT NOT NULL DEFAULT 0' },
     { name = 'bank',         definition = 'BIGINT NOT NULL DEFAULT 0' },
     { name = 'job',          definition = "VARCHAR(50) NOT NULL DEFAULT 'unemployed'" },
-    { name = 'job_grade',    definition = 'INT NOT NULL DEFAULT 0' }
+    { name = 'job_grade',    definition = 'INT NOT NULL DEFAULT 0' },
+    { name = 'inventory',    definition = 'LONGTEXT NULL' } -- JSON
 }
 
 -- True once all tables and columns exist

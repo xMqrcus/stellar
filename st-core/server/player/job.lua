@@ -18,9 +18,9 @@ end
 
 -- These work online and offline
 function getJob(characterId)
-    local player = getPlayerData(characterId)
+    local player = getOnlinePlayer(characterId) or getPlayerData(characterId)
     debugPrint('job', 'getJob %s: %s', characterId, player and player.job.name or 'character not found')
-    return player and player.job or false
+    return player and deepCopy(player.job) or false
 end
 
 -- Returns false if the character, job or grade doesn't exist
