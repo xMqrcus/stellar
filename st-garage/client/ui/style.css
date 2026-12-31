@@ -1,0 +1,126 @@
+/* The same look as the inventory in st-core. Sizes are in vh, so it fits every resolution. */
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+    height: 100vh;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    color: #e9edf2;
+    font: 1.5vh/1.35 "Segoe UI", system-ui, sans-serif;
+    user-select: none;
+}
+
+#garage {
+    width: min(104vh, 94vw);
+    padding: 2.2vh;
+    background: rgba(17, 21, 28, .94);
+    border: 1px solid #2c3542;
+    border-radius: 1vh;
+    animation: appear .16s ease-out;
+}
+@keyframes appear { from { opacity: 0; transform: translateY(1vh); } }
+
+header { display: flex; align-items: center; gap: 1.4vh; margin-bottom: 2vh; }
+#title { flex: 1; min-width: 0; }
+h1 { font-size: 2.4vh; font-weight: 600; line-height: 1.2; }
+#count { color: #a3afbf; }
+
+#search {
+    width: 32vh;
+    height: 3.8vh;
+    padding: 0 1.4vh;
+    color: inherit;
+    font: inherit;
+    background: #1c232e;
+    border: 1px solid #2c3542;
+    border-radius: .6vh;
+    outline: 0;
+}
+#search::placeholder { color: #8592a4; }
+#search:focus { border-color: #6db3f2; }
+
+button {
+    color: inherit;
+    font: inherit;
+    background: #2a3443;
+    border: 0;
+    border-radius: .6vh;
+    cursor: pointer;
+}
+button:hover:enabled { background: #384559; }
+button:focus-visible { outline: 2px solid #e9edf2; outline-offset: 2px; }
+button:disabled { opacity: .5; cursor: default; }
+#close { width: 3.8vh; height: 3.8vh; font-size: 2.2vh; line-height: 1; }
+
+#vehicles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.4vh;
+    max-height: 68vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #51627a transparent;
+}
+#empty { padding: 8vh 0; text-align: center; color: #a3afbf; }
+
+.card {
+    display: flex;
+    flex-direction: column;
+    background: #1c232e;
+    border: 1px solid #2c3542;
+    border-radius: .8vh;
+    overflow: hidden;
+}
+
+.picture { position: relative; height: 13vh; background: #263040; }
+.picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.picture svg {
+    position: absolute;
+    inset: 0;
+    width: 6vh;
+    margin: auto;
+    fill: none;
+    stroke: #51627a;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.status {
+    position: absolute;
+    top: 1vh;
+    right: 1vh;
+    padding: .3vh 1vh;
+    font-size: 1.3vh;
+    font-weight: 600;
+    color: #10151c;
+    background: #7fd6a2;
+    border-radius: .5vh;
+}
+.out .status { background: #f2b66d; }
+
+.heading { display: flex; align-items: center; gap: 1vh; padding: 1.4vh 1.4vh 0; }
+h2 { flex: 1; min-width: 0; font-size: 1.8vh; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plate {
+    padding: .2vh .8vh;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: #10151c;
+    background: #e9edf2;
+    border-radius: .4vh;
+}
+
+dl { display: grid; gap: .6vh; padding: 1.2vh 1.4vh; }
+dl div { display: grid; grid-template-columns: 8.4vh 1fr 4.6vh; align-items: center; gap: 1vh; }
+dt { color: #a3afbf; }
+dd.value { text-align: right; font-variant-numeric: tabular-nums; }
+.bar { height: .6vh; background: #2c3542; border-radius: 1vh; overflow: hidden; }
+.bar i { display: block; height: 100%; background: #6db3f2; }
+.low .bar i { background: #ef8354; }
+
+.card footer { display: flex; align-items: center; gap: 1vh; margin-top: auto; padding: 0 1.4vh 1.4vh; }
+.speed { flex: 1; color: #a3afbf; }
+.action { height: 3.8vh; padding: 0 1.8vh; font-weight: 600; }
+.card:not(.out) .action { color: #10151c; background: #6db3f2; }
+.card:not(.out) .action:hover:enabled { background: #8ec5f7; }

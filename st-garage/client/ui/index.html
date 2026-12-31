@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="utf-8">
+    <title>Garage</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main id="garage" hidden>
+        <header>
+            <div id="title">
+                <h1 id="name"></h1>
+                <span id="count"></span>
+            </div>
+            <input id="search" type="text" placeholder="Søg på navn eller nummerplade" aria-label="Søg" autocomplete="off" spellcheck="false">
+            <button id="close" aria-label="Luk">&times;</button>
+        </header>
+        <div id="vehicles"></div>
+        <p id="empty" hidden>Ingen køretøjer matcher din søgning</p>
+    </main>
+
+    <template id="card">
+        <article class="card">
+            <div class="picture">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11m-14 0h14m-14 0a2 2 0 0 0-2 2v4h2v2h2v-2h10v2h2v-2h2v-4a2 2 0 0 0-2-2M7 14h.01M17 14h.01"/></svg>
+                <img alt="" draggable="false">
+                <span class="status"></span>
+            </div>
+            <div class="heading">
+                <h2></h2>
+                <span class="plate"></span>
+            </div>
+            <dl>
+                <div data-meter="fuel"><dt>Brændstof</dt><dd class="bar"><i></i></dd><dd class="value"></dd></div>
+                <div data-meter="engine"><dt>Motor</dt><dd class="bar"><i></i></dd><dd class="value"></dd></div>
+                <div data-meter="body"><dt>Karrosseri</dt><dd class="bar"><i></i></dd><dd class="value"></dd></div>
+            </dl>
+            <footer>
+                <span class="speed"></span>
+                <button class="action"></button>
+            </footer>
+        </article>
+    </template>
+    <script src="script.js"></script>
+</body>
+</html>
